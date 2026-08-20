@@ -91,6 +91,20 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
 }
 
 
+TICKER_NORMALIZER_ALIASES: dict[str, str] = {
+    "TATAMOTORS.NS": "TMCV.NS",
+    "TATAMOTORS": "TMCV.NS",
+    "TMPV.NS": "TMCV.NS",
+    "TMPV": "TMCV.NS",
+}
+
+
+def normalize_ticker(symbol: str) -> str:
+    """Normalize delisted/renamed tickers to current active NSE tickers."""
+    sym = symbol.strip().upper()
+    return TICKER_NORMALIZER_ALIASES.get(sym, sym)
+
+
 def extract_indian_stock_entities(text: str) -> list[dict[str, str]]:
     """
     Extract Indian stock symbols and company names from headline/news text.
@@ -109,7 +123,8 @@ def extract_indian_stock_entities(text: str) -> list[dict[str, str]]:
         # Match as whole word / token
         pattern = r"\b" + re.escape(key) + r"\b"
         if re.search(pattern, text_upper):
-            item = INDIAN_STOCK_DIRECTORY[key]
+            item = dict(INDIAN_STOCK_DIRECTORY[key])
+            item["symbol"] = normalize_ticker(item["symbol"])
             if item["symbol"] not in matched_symbols:
                 matched_symbols.add(item["symbol"])
                 results.append(item)
@@ -123,9 +138,8 @@ def extract_indian_stock_entities(text: str) -> list[dict[str, str]]:
     for pat in ticker_patterns:
         for match in re.finditer(pat, text_upper):
             raw_sym = match.group(1)
-            ns_sym = f"{raw_sym}.NS"
+            ns_sym = normalize_ticker(f"{raw_sym}.NS" if not raw_sym.endswith(".NS") else raw_sym)
             if ns_sym not in matched_symbols:
-                # Look up name in directory or use raw symbol
                 company_name = INDIAN_STOCK_DIRECTORY.get(raw_sym, {}).get("name", raw_sym)
                 sector = INDIAN_STOCK_DIRECTORY.get(raw_sym, {}).get("sector", "Equities")
                 matched_symbols.add(ns_sym)

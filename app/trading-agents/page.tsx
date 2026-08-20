@@ -169,16 +169,18 @@ interface EvaluationReport {
 function formatTradeDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return "—";
   try {
-    const d = new Date(dateStr);
+    const raw = dateStr.endsWith("Z") || dateStr.includes("+") ? dateStr : `${dateStr}Z`;
+    const d = new Date(raw);
     if (isNaN(d.getTime())) return "—";
     return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
       day: "2-digit",
       month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
-    });
+    }) + " IST";
   } catch {
     return "—";
   }
@@ -216,6 +218,8 @@ export default function TradingAgentsDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [newsFilter, setNewsFilter] = useState<"ALL" | "ACTIONABLE" | "BUY" | "SHORT" | "AVOID">("ALL");
   const [newsSearch, setNewsSearch] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState<"ALL" | "POSITIVE" | "NEGATIVE">("ALL");
+  const [feedbackSearch, setFeedbackSearch] = useState("");
 
   // Initialize market open & stream state on mount
   useEffect(() => {
@@ -248,7 +252,7 @@ export default function TradingAgentsDashboardPage() {
           fetch(`${API_BASE}/api/trading-agents/live-positions`).then((r) => r.json()),
           fetch(`${API_BASE}/api/trading-agents/trades?limit=50`).then((r) => r.json()),
           fetch(`${API_BASE}/api/trading-agents/news?limit=150`).then((r) => r.json()),
-          fetch(`${API_BASE}/api/trading-agents/feedback?limit=30`).then((r) => r.json()),
+          fetch(`${API_BASE}/api/trading-agents/feedback?limit=500`).then((r) => r.json()),
           fetch(`${API_BASE}/api/trading-agents/evaluation/latest`).then((r) => r.json()),
         ]);
 
@@ -289,7 +293,7 @@ export default function TradingAgentsDashboardPage() {
         Promise.allSettled([
           fetch(`${API_BASE}/api/trading-agents/news?limit=150`).then((r) => r.json()),
           fetch(`${API_BASE}/api/trading-agents/trades?limit=50`).then((r) => r.json()),
-          fetch(`${API_BASE}/api/trading-agents/feedback?limit=30`).then((r) => r.json()),
+          fetch(`${API_BASE}/api/trading-agents/feedback?limit=500`).then((r) => r.json()),
         ]).then(([nRes, tRes, fRes]) => {
           if (nRes.status === "fulfilled") setNews(nRes.value);
           if (tRes.status === "fulfilled") setTrades(tRes.value);
@@ -1060,80 +1064,152 @@ export default function TradingAgentsDashboardPage() {
         })()}
 
         {/* TAB 4: 🧠 AI Fine-Tuning Dataset & News Catalyst Outcome Linkage */}
-        {activeTab === "feedback" && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Brain className="h-5 w-5 text-purple-400" />
-                  <span className="text-sm font-bold text-foreground">Automated DPO & SFT Fine-Tuning Pipeline</span>
-                </div>
-                <span className="text-xs font-mono font-bold text-purple-400 bg-purple-500/10 px-2.5 py-1 rounded border border-purple-500/30">
-                  {feedback.length} Compiled Pairs
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Every news article stored in MySQL is paired with the resulting trade and actual market outcome. Agent 4 computes reward scores (+1.0 for profits, -1.0 for false breakouts) to generate Direct Preference Optimization (DPO) chosen/rejected pairs so the LLM continuously improves at Dalal Street catalyst trading.
-              </p>
-            </div>
+        {activeTab === "feedback" && (() => {
+          const posCount = feedback.filter((item) => (item.reward_score || 0) > 0).length;
+          const negCount = feedback.filter((item) => (item.reward_score || 0) <= 0).length;
 
-            <div className="rounded-xl border border-border bg-surface-1 overflow-hidden">
-              <div className="p-3 border-b border-border/80 flex items-center justify-between">
-                <span className="text-xs font-bold text-foreground">Paired Catalyst Training Instances (`stock_trading_db.feedback_dataset`)</span>
-                <span className="text-[11px] text-muted-foreground font-mono">Dataset: feedback_dataset.jsonl</span>
-              </div>
+          const filteredFeedback = feedback.filter((item) => {
+            const isPos = (item.reward_score || 0) > 0;
+            if (feedbackFilter === "POSITIVE" && !isPos) return false;
+            if (feedbackFilter === "NEGATIVE" && isPos) return false;
+            if (feedbackSearch.trim()) {
+              const q = feedbackSearch.toLowerCase();
+              return (
+                item.symbol.toLowerCase().includes(q) ||
+                item.headline.toLowerCase().includes(q) ||
+                (item.outcome_label && item.outcome_label.toLowerCase().includes(q)) ||
+                (item.dpo_chosen && item.dpo_chosen.toLowerCase().includes(q)) ||
+                (item.dpo_rejected && item.dpo_rejected.toLowerCase().includes(q))
+              );
+            }
+            return true;
+          });
 
-              <div className="divide-y divide-border/40">
-                {feedback.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-muted-foreground">
-                    No fine-tuning pairs compiled yet. Complete a full-day simulation cycle.
+          return (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Brain className="h-5 w-5 text-purple-400" />
+                    <span className="text-sm font-bold text-foreground">Automated DPO & SFT Fine-Tuning Pipeline</span>
                   </div>
-                ) : (
-                  feedback.map((item) => (
-                    <div key={item.id} className="p-3.5 hover:bg-surface-2/40 transition-colors space-y-2.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-foreground">{item.symbol}</span>
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.outcome_label === "PROFITABLE_CATALYST"
-                                ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                                : "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                              }`}>
-                              {item.outcome_label}
-                            </span>
-                            <span className="text-[10px] text-muted-foreground font-mono">{item.trade_ref}</span>
-                          </div>
-                          <h4 className="text-xs font-medium text-foreground mt-1">&quot;{item.headline}&quot;</h4>
-                        </div>
+                  <span className="text-xs font-mono font-bold text-purple-400 bg-purple-500/10 px-2.5 py-1 rounded border border-purple-500/30">
+                    {feedback.length} Compiled Pairs in MySQL
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Every news article stored in MySQL is paired with the resulting trade and actual market outcome. Agent 4 computes reward scores (+1.0 for profits, -1.0 for false breakouts) to generate Direct Preference Optimization (DPO) chosen/rejected pairs so the LLM continuously improves at Dalal Street catalyst trading.
+                </p>
+              </div>
 
-                        <div className="text-right font-mono shrink-0">
-                          <div className={`text-xs font-bold ${item.reward_score > 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                            Reward: {item.reward_score > 0 ? "+1.0" : "-1.0"}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground">
-                            Return: {item.actual_return_pct >= 0 ? "+" : ""}{item.actual_return_pct.toFixed(2)}%
-                          </div>
-                        </div>
-                      </div>
+              <div className="rounded-xl border border-border bg-surface-1 overflow-hidden space-y-0">
+                {/* Filter Controls Toolbar */}
+                <div className="p-3 border-b border-border/80 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-2/30">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      onClick={() => setFeedbackFilter("ALL")}
+                      className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
+                        feedbackFilter === "ALL"
+                          ? "bg-foreground text-background shadow-xs font-bold"
+                          : "bg-surface-3 text-muted-foreground hover:text-foreground border border-border/70"
+                      }`}
+                    >
+                      All Pairs ({feedback.length})
+                    </button>
+                    <button
+                      onClick={() => setFeedbackFilter("POSITIVE")}
+                      className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                        feedbackFilter === "POSITIVE"
+                          ? "bg-emerald-500 text-black font-bold shadow-xs"
+                          : "bg-surface-3 text-emerald-400 hover:bg-emerald-500/10 border border-emerald-500/30"
+                      }`}
+                    >
+                      🟢 Positive Reward / Wins ({posCount})
+                    </button>
+                    <button
+                      onClick={() => setFeedbackFilter("NEGATIVE")}
+                      className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                        feedbackFilter === "NEGATIVE"
+                          ? "bg-rose-500 text-white font-bold shadow-xs"
+                          : "bg-surface-3 text-rose-400 hover:bg-rose-500/10 border border-rose-500/30"
+                      }`}
+                    >
+                      🔴 Negative Reward / False Breakouts ({negCount})
+                    </button>
+                  </div>
 
-                      {/* DPO Chosen vs Rejected Trajectory */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
-                        <div className="rounded bg-emerald-500/5 p-2 border border-emerald-500/20 text-emerald-300">
-                          <span className="font-bold text-emerald-400">✓ DPO Chosen Trajectory: </span>
-                          {item.dpo_chosen}
-                        </div>
-                        <div className="rounded bg-rose-500/5 p-2 border border-rose-500/20 text-rose-300">
-                          <span className="font-bold text-rose-400">✗ DPO Rejected Trajectory: </span>
-                          {item.dpo_rejected}
-                        </div>
-                      </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Search stock symbol, DPO text..."
+                      value={feedbackSearch}
+                      onChange={(e) => setFeedbackSearch(e.target.value)}
+                      className="w-full sm:w-64 rounded bg-surface-3 px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground border border-border focus:outline-hidden focus:border-purple-500"
+                    />
+                    {feedbackSearch && (
+                      <button
+                        onClick={() => setFeedbackSearch("")}
+                        className="text-xs text-muted-foreground hover:text-foreground px-1"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Training Dataset Items */}
+                <div className="divide-y divide-border/40 max-h-[700px] overflow-y-auto terminal-scroll">
+                  {filteredFeedback.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-muted-foreground">
+                      No fine-tuning pairs matched your filter. Click &quot;All Pairs&quot; or clear the search.
                     </div>
-                  ))
-                )}
+                  ) : (
+                    filteredFeedback.map((item) => (
+                      <div key={item.id} className="p-3.5 hover:bg-surface-2/40 transition-colors space-y-2.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-xs text-foreground font-mono">{item.symbol}</span>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.reward_score > 0
+                                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                  : "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                }`}>
+                                {item.outcome_label}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">{item.trade_ref}</span>
+                            </div>
+                            <h4 className="text-xs font-medium text-foreground mt-1">&quot;{item.headline}&quot;</h4>
+                          </div>
+
+                          <div className="text-right font-mono shrink-0">
+                            <div className={`text-xs font-bold ${item.reward_score > 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                              Reward: {item.reward_score > 0 ? "+1.0" : "-1.0"}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground">
+                              Return: {item.actual_return_pct >= 0 ? "+" : ""}{item.actual_return_pct.toFixed(2)}%
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* DPO Chosen vs Rejected Trajectory */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+                          <div className="rounded bg-emerald-500/5 p-2 border border-emerald-500/20 text-emerald-300">
+                            <span className="font-bold text-emerald-400">✓ DPO Chosen Trajectory: </span>
+                            {item.dpo_chosen}
+                          </div>
+                          <div className="rounded bg-rose-500/5 p-2 border border-rose-500/20 text-rose-300">
+                            <span className="font-bold text-rose-400">✗ DPO Rejected Trajectory: </span>
+                            {item.dpo_rejected}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TAB 5: Daily Executive Markdown Report */}
         {activeTab === "report" && (

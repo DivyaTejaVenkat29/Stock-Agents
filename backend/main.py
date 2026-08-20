@@ -510,7 +510,7 @@ def trading_agents_report() -> dict:
 
 
 @app.get("/api/trading-agents/feedback")
-def trading_agents_feedback(limit: int = Query(30, description="Max fine-tuning instances to return")) -> list[dict]:
+def trading_agents_feedback(limit: int = Query(500, description="Max fine-tuning instances to return")) -> list[dict]:
     """Fine-tuning dataset pairs linking news catalysts to real trade outcomes in MySQL."""
     try:
         from trading_agents.database import get_db_session, FeedbackDataset
