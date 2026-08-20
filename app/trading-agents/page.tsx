@@ -211,7 +211,6 @@ export default function TradingAgentsDashboardPage() {
   const [report, setReport] = useState<EvaluationReport | null>(null);
   const [activeTab, setActiveTab] = useState<"positions" | "trades" | "news" | "feedback" | "report">("positions");
   const [loading, setLoading] = useState(true);
-  const [simulating, setSimulating] = useState(false);
   const [marketOpen, setMarketOpen] = useState<boolean>(false);
   const [streamActive, setStreamActive] = useState<boolean>(false);
   const [lastTickTime, setLastTickTime] = useState<Date>(new Date());
@@ -304,20 +303,6 @@ export default function TradingAgentsDashboardPage() {
     return () => clearInterval(interval);
   }, [streamActive]);
 
-  const handleRunSimulation = async () => {
-    setSimulating(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/trading-agents/simulate`, { method: "POST" });
-      if (res.ok) {
-        await fetchDashboardData();
-      }
-    } catch (e: any) {
-      alert(`Simulation error: ${e.message}`);
-    } finally {
-      setSimulating(false);
-    }
-  };
-
   const initialVirtualCapital = 1000000.0; // ₹10,00,000 INR
   const totalInvested = livePositions?.total_allocated_capital || 0.0;
   const floatingUnrealizedPnl = livePositions?.total_unrealized_pnl || 0.0;
@@ -371,16 +356,6 @@ export default function TradingAgentsDashboardPage() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>Refresh MySQL</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleRunSimulation}
-              disabled={simulating}
-              className="flex items-center gap-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold px-3.5 py-1.5 text-xs transition-all shadow-xs"
-            >
-              <Play className={`h-3.5 w-3.5 fill-current ${simulating ? "animate-pulse" : ""}`} />
-              <span>{simulating ? "Simulating Ticks..." : "Trigger Full Day Sim"}</span>
             </button>
           </div>
         </div>

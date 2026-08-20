@@ -25,9 +25,10 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
     "KOTAK": {"symbol": "KOTAKBANK.NS", "name": "Kotak Mahindra Bank", "sector": "Banking"},
     "AXIS": {"symbol": "AXISBANK.NS", "name": "Axis Bank", "sector": "Banking"},
     "AXISBANK": {"symbol": "AXISBANK.NS", "name": "Axis Bank", "sector": "Banking"},
-    "TATA MOTORS": {"symbol": "TMCV.NS", "name": "Tata Motors", "sector": "Auto"},
-    "TATAMOTORS": {"symbol": "TMCV.NS", "name": "Tata Motors", "sector": "Auto"},
-    "TMCV": {"symbol": "TMCV.NS", "name": "Tata Motors", "sector": "Auto"},
+    "TATA MOTORS": {"symbol": "TMCV.NS", "name": "Tata Motors CV", "sector": "Auto"},
+    "TATAMOTORS": {"symbol": "TMCV.NS", "name": "Tata Motors CV", "sector": "Auto"},
+    "TMCV": {"symbol": "TMCV.NS", "name": "Tata Motors CV", "sector": "Auto"},
+    "TMPV": {"symbol": "TMPV.NS", "name": "Tata Motors PV", "sector": "Auto"},
     "MARUTI": {"symbol": "MARUTI.NS", "name": "Maruti Suzuki", "sector": "Auto"},
     "SUN PHARMA": {"symbol": "SUNPHARMA.NS", "name": "Sun Pharma", "sector": "Pharma"},
     "SUNPHARMA": {"symbol": "SUNPHARMA.NS", "name": "Sun Pharma", "sector": "Pharma"},
@@ -94,8 +95,6 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
 TICKER_NORMALIZER_ALIASES: dict[str, str] = {
     "TATAMOTORS.NS": "TMCV.NS",
     "TATAMOTORS": "TMCV.NS",
-    "TMPV.NS": "TMCV.NS",
-    "TMPV": "TMCV.NS",
 }
 
 

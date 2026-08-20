@@ -548,17 +548,5 @@ def trading_agents_feedback(limit: int = Query(500, description="Max fine-tuning
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
-@app.post("/api/trading-agents/simulate")
-def trading_agents_simulate() -> dict:
-    """Trigger an on-demand full simulation cycle on MySQL."""
-    try:
-        from trading_agents.pipeline import MultiAgentTradingPipeline
-        pipeline = MultiAgentTradingPipeline()
-        res = pipeline.run_full_day_simulation()
-        return {"status": "success", "result": res}
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-
 
 

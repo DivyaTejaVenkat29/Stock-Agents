@@ -42,8 +42,16 @@ class PostMarketEvaluationAgent:
         logger.info(f"⚡ [Agent 4] Starting Post-Market Performance Evaluation for {eval_date}...")
 
         with get_db_session() as db:
-            # 1. Fetch trades for evaluation
-            trades = db.query(Trade).filter(Trade.status != TradeStatus.PENDING.value).all()
+            # 1. Fetch trades for evaluation (filter by date prefix if specified)
+            date_prefix = f"TRD-{eval_date.replace('-', '')}-%"
+            trades = db.query(Trade).filter(
+                Trade.status != TradeStatus.PENDING.value,
+                Trade.trade_ref.like(date_prefix)
+            ).all()
+
+            if not trades:
+                # Fallback to all non-pending trades if no specific date match
+                trades = db.query(Trade).filter(Trade.status != TradeStatus.PENDING.value).all()
 
             if not trades:
                 logger.info(f"[Agent 4] No executed trades found for evaluation date {eval_date}.")
