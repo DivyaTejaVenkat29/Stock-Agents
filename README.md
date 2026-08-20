@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Stock Quarterly Forecast & Analytics Dashboard
 
-## Getting Started
+A financial-terminal-style dashboard that pulls **live market data** (no mock data) from Yahoo Finance via `yfinance`, fits a lightweight ML forecast over quarterly revenue and net income, and streams live news with sentiment tags.
 
-First, run the development server:
+- **Frontend**: Next.js (App Router) · TypeScript · Tailwind CSS v4 · Recharts · Framer Motion · Lucide icons
+- **Backend**: FastAPI · yfinance · pandas · numpy · scikit-learn · feedparser
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Architecture
+
+```
+Next.js (:4000)  ──rewrite /api/backend/*──▶  FastAPI (:5000)
+                                               ├── services/financials.py   yfinance quarterly financials, earnings, key stats
+                                               ├── services/forecaster.py   linear-regression trend + confidence bands + scenarios
+                                               └── services/news.py         Google News RSS (news_app pattern) + sentiment scoring
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run it
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**1. Backend** (from `backend/`):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cd backend
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt
+.venv/Scripts/python -m uvicorn main:app --reload --port 5000
+```
 
-## Learn More
+**2. Frontend** (project root):
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm install
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Open http://localhost:4000. Search any Yahoo Finance ticker: `AAPL`, `NVDA`, `MSFT`, `RELIANCE.NS`, `INFY.NS`… Bare Indian tickers automatically retry with the `.NS` suffix.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## API
 
-## Deploy on Vercel
+| Endpoint | Returns |
+|---|---|
+| `GET /api/stock/{symbol}` | Key stats, quarterly financials, earnings history, analyst consensus, and a 4-quarter forecast with 80% confidence bands and Optimistic / Base / Pessimistic scenarios |
+| `GET /api/news/{symbol}?days=7` | Live news articles (Google News RSS) with per-article and aggregate sentiment |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Features
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Scenario toggle** (Optimistic / Base Case / Pessimistic) applied across metrics and charts
+- **Forecast chart**: actual quarters vs. dashed forecast line inside a shaded confidence band, with a table view for accessibility
+- **Metric cards**: expected revenue, net profit, EPS, and a model-confidence score derived from residual error variance
+- **Scenario simulator**: sliders for extra revenue growth and net-margin change re-compute the forecast on the fly
+- **News panel**: color-coded sentiment tags (emerald = positive, rose = negative) and an overall ticker sentiment score
+- Dark terminal aesthetic, skeleton loaders while data is fetched
+
+Forecasts are statistical trend extrapolations for exploration — not investment advice.

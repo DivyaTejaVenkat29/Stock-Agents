@@ -1,26 +1,101 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+  --background: #090d16;
+  --surface-0: #090d16;
+  --surface-1: #0f172a;
+  --surface-2: #1e293b;
+  --surface-3: #334155;
+  --border: #1e293b;
+  --border-muted: #1e293b80;
+  --foreground: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  
+  /* Primary & Brand Accents */
+  --series-revenue: #38bdf8;
+  --series-income: #f59e0b;
+  --primary: #38bdf8;
+  --accent: #38bdf8;
+  
+  /* Status Colors */
+  --status-up: #22c55e;
+  --status-down: #ef4444;
+  --status-neutral: #94a3b8;
+  --card: #0f172a;
+  --input: #1e293b;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-card: var(--card);
+  --color-line: var(--border);
+  --color-border: var(--border);
+  --color-input: var(--input);
   --color-foreground: var(--foreground);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-muted-foreground: var(--text-secondary);
+  --color-primary: var(--primary);
+  --color-accent: var(--accent);
+  --color-up: var(--status-up);
+  --color-down: var(--status-down);
+  --color-rev: var(--series-revenue);
+  --color-inc: var(--series-income);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  background:
+    radial-gradient(1200px 500px at 50% -10%, rgba(56, 189, 248, 0.06), transparent),
+    var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  min-height: 100vh;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+::selection {
+  background: rgba(56, 189, 248, 0.3);
+  color: #ffffff;
 }
+
+.terminal-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.terminal-scroll::-webkit-scrollbar-thumb {
+  background: var(--surface-2);
+  border-radius: 4px;
+}
+.terminal-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--surface-3);
+}
+.terminal-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Ensure native select and option elements are always crisp and readable in dark mode */
+select {
+  color-scheme: dark;
+  background-color: var(--surface-1);
+  color: var(--foreground);
+}
+
+select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+  padding: 6px 10px;
+}
+
+select option:checked,
+select option:hover {
+  background-color: #1e293b;
+  color: #38bdf8;
+}
+

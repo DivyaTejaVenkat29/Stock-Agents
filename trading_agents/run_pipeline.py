@@ -1,0 +1,140 @@
+"""CLI Command Line Interface for Autonomous Multi-Agent Trading System."""
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+# Add project root to sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+# Safe Windows stdout encoding
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+from trading_agents.config import FEEDBACK_DATASET_PATH, REPORTS_DIR
+from trading_agents.pipeline import MultiAgentTradingPipeline
+from trading_agents.scheduler import start_scheduler
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] [%(name)s]: %(message)s",
+)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Autonomous Multi-Agent Stock Market Paper-Trading Engine",
+        formatter_class=argparse.RawTextHelpFormatter,
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["pre-market", "monitor", "post-market", "full-sim", "daemon", "status"],
+        default="full-sim",
+        help="""Execution Mode:
+- pre-market  : Run Agent 1 (News Sentiment) & Agent 2 (Order Sizing & Logging)
+- monitor     : Run Agent 3 (Real-Time Live Price Monitoring & SL/TP Exits)
+- post-market : Run Agent 4 (Performance P&L & LLM Fine-Tuning Compiler)
+- full-sim    : Run complete full-day end-to-end simulation across all 4 agents (Default)
+- daemon      : Launch APScheduler background runner for daily IST automation
+- status      : Check live scheduler status, next run times, and MySQL records
+""",
+    )
+    parser.add_argument(
+        "--report",
+        action="store_true",
+        help="Print the latest daily post-market performance report to console.",
+    )
+    parser.add_argument(
+        "--dataset",
+        action="store_true",
+        help="Print summary and sample instances from the feedback fine-tuning dataset.",
+    )
+
+    args = parser.parse_args()
+    pipeline = MultiAgentTradingPipeline()
+
+    if args.report:
+        report_files = sorted(REPORTS_DIR.glob("daily_report_*.md"), reverse=True)
+        if report_files:
+            print(f"\n📄 Latest Report ({report_files[0].name}):\n")
+            print(report_files[0].read_text(encoding="utf-8"))
+        else:
+            print("No report files found yet. Run --mode full-sim first.")
+        return
+
+    if args.dataset:
+        if FEEDBACK_DATASET_PATH.exists():
+            lines = [json.loads(line) for line in FEEDBACK_DATASET_PATH.read_text(encoding="utf-8").strip().split("\n") if line]
+            print(f"\n🧠 Compiled Fine-Tuning Dataset ({len(lines)} paired instances in {FEEDBACK_DATASET_PATH.name}):\n")
+            for idx, item in enumerate(lines[:3]):
+                print(f"[{idx + 1}] Input: {item['input'][:90]}...")
+                print(f"    Action: {item['predicted_action']} (Score: {item['predicted_sentiment']:+.2f})")
+                print(f"    Outcome: {item['outcome_label']} | Realized Return: {item['actual_outcome']['realized_pnl_pct']:+.2f}% | Reward: {item['reward_score']}")
+                print("-" * 60)
+        else:
+            print("Feedback dataset not generated yet. Run --mode full-sim first.")
+        return
+
+    # Execute selected mode
+    if args.mode == "pre-market":
+        res = pipeline.run_pre_market_workflow()
+        print(f"\n✅ Pre-market workflow complete. Created {res['orders_created_count']} virtual orders.")
+
+    elif args.mode == "monitor":
+        print("⚡ Checking live ticks and monitoring active trades...")
+        res = pipeline.run_market_monitor_step()
+        print(f"✅ Market monitor complete. {len(res)} position state updates.")
+
+    elif args.mode == "post-market":
+        res = pipeline.run_post_market_workflow()
+        print(f"\n✅ Post-market evaluation complete.")
+        print(f"   Win Rate: {res.get('win_rate_pct', 0)}% | Total P&L: ₹{res.get('net_pnl', 0):,.2f}")
+
+    elif args.mode == "status":
+        from sqlalchemy import text
+        from trading_agents.database import get_engine, get_db_session, Trade, NewsEvent
+
+        print("\n" + "=" * 65)
+        print("📊 AUTONOMOUS TRADING ENGINE STATUS & DATABASE METRICS")
+        print("=" * 65)
+
+        eng = get_engine()
+        with eng.connect() as conn:
+            print("🗄️ MySQL Database (stock_trading_db): Connected")
+            for table_name in ["news_events", "trades", "tick_logs", "agent_evaluations", "feedback_dataset"]:
+                try:
+                    count = conn.execute(text(f"SELECT COUNT(*) FROM `{table_name}`")).scalar()
+                    print(f"   • {table_name:<20}: {count} records")
+                except Exception:
+                    pass
+
+        with get_db_session() as db:
+            active_trades = db.query(Trade).filter(Trade.status.in_(["PENDING", "FILLED", "HOLDING_FOR_NEXT"])).all()
+            print(f"\n📈 Active Live Positions ({len(active_trades)} open):")
+            if not active_trades:
+                print("   (No open positions. System waiting for 08:30 AM pre-market news trigger)")
+            for t in active_trades:
+                entry = t.executed_entry or t.planned_entry
+                print(f"   • {t.symbol:<12} | {t.side:<5} | Qty: {t.quantity:<4} | Entry: ₹{entry:.2f} | Status: {t.status} | Decision: {t.decision_action}")
+
+        print("\n⏰ Autonomous Schedule (Asia/Kolkata):")
+        print("   • 08:30 AM IST : Agent 1 (Pre-Market News Ingestion & LLM Sentiment)")
+        print("   • 09:00 AM IST : Agent 2 (Virtual Order Sizing & 2:1 R:R Setup)")
+        print("   • 09:15 AM IST : Agent 3 (Market Open Fill & 1-Minute Live Monitoring)")
+        print("   • 03:15 PM IST : Agent 3 (Intraday Forced Square-Off on Non-Carried Trades)")
+        print("   • 04:00 PM IST : Agent 4 (Post-Market P&L & LLM Fine-Tuning Compiler)")
+        print("=" * 65 + "\n")
+
+    elif args.mode == "daemon":
+        start_scheduler()
+
+
+if __name__ == "__main__":
+    main()
