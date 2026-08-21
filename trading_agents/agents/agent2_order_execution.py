@@ -35,13 +35,27 @@ class VirtualOrderExecutionAgent:
         seen_symbols_in_run: set[str] = set()
 
         today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        ist_minutes = now_ist.hour * 60 + now_ist.minute
+
+        # Guard: Hard cutoff at 03:00 PM IST (15:00). Exchange closes at 15:30 IST.
+        # No new intraday positions allowed in the final 30 minutes of the session.
+        if (15 * 60) <= ist_minutes <= (15 * 60 + 30):
+            logger.info("⏸️ [Agent 2] Post-15:00 PM IST Cutoff: Exchange closes at 15:30. No new orders placed before close.")
+            return []
 
         with get_db_session() as db:
-            # Query existing symbols traded today
+            # Query existing symbols traded today OR currently holding open
             existing_symbols_today = {
                 t[0]
                 for t in db.query(Trade.symbol)
                 .filter(Trade.created_at >= today_start)
+                .all()
+            }
+            active_open_symbols = {
+                t[0]
+                for t in db.query(Trade.symbol)
+                .filter(Trade.status.in_(["PENDING", "FILLED", "HOLDING_FOR_NEXT", "ACTIVE"]))
                 .all()
             }
 
@@ -61,32 +75,27 @@ class VirtualOrderExecutionAgent:
 
             for event in events:
                 sym = event.symbol
+                event.processed_for_order = True
 
-                # Prevent duplicate trades for the same news catalyst or same symbol on the same day
-                already_has_trade = (
-                    db.query(Trade)
-                    .filter(
-                        (Trade.news_event_id == event.id)
-                        | ((Trade.symbol == sym) & (Trade.created_at >= today_start))
-                    )
-                    .first()
-                )
-
-                if already_has_trade or sym in existing_symbols_today or sym in seen_symbols_in_run:
-                    event.processed_for_order = True
+                # Prevent duplicate trades for the same news catalyst or same symbol on the same day / active holding
+                if (
+                    sym in seen_symbols_in_run
+                    or sym in existing_symbols_today
+                    or sym in active_open_symbols
+                ):
                     continue
 
-                if len(created_trades) >= self.config.max_open_positions:
-                    event.processed_for_order = True
+                seen_symbols_in_run.add(sym)
+
+                if (len(created_trades) + len(active_open_symbols)) >= self.config.max_open_positions:
                     continue
 
                 trade = self._create_virtual_order(event)
                 if trade:
                     db.add(trade)
-                    event.processed_for_order = True
                     created_trades.append(trade)
-                    seen_symbols_in_run.add(sym)
                     existing_symbols_today.add(sym)
+                    active_open_symbols.add(sym)
                     db.flush()
 
             if created_trades:

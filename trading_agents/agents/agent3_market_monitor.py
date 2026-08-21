@@ -70,7 +70,13 @@ class RealTimeMarketMonitorAgent:
 
                 trigger_hit = "NONE"
 
-                # 1. Execute PENDING order fill at 09:15 AM IST Market Open
+                # 1. Execute PENDING order fill at 09:15 AM IST Market Open (Strictly between 09:15 and 15:30 IST)
+                now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+                ist_minutes = now_ist.hour * 60 + now_ist.minute
+                if ist_minutes < (9 * 60 + 15) or ist_minutes > (15 * 60 + 30):
+                    # Outside market hours: Keep staged order as PENDING for tomorrow 09:15
+                    continue
+
                 if trade.status == TradeStatus.PENDING.value:
                     fill_price = tick_info.get("open", price)
                     trade.status = TradeStatus.FILLED.value

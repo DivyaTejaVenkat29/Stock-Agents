@@ -27,15 +27,24 @@ def get_or_create_pipeline() -> MultiAgentTradingPipeline:
 
 
 def _run_intraday_pipeline(pipeline: MultiAgentTradingPipeline):
-    """Run Agent 1 live news scraping, and if new actionable signals emerge, trigger Agent 2 order execution."""
+    """Run Agent 1 live news scraping, and if new actionable signals emerge before 15:00 IST, trigger Agent 2 order execution."""
     try:
         events = pipeline.agent1.run()
-        if events:
-            actionable = [e for e in events if e.trade_action in ["BUY", "SHORT"] and not e.processed_for_order]
-            if actionable:
-                logger.info(f"⚡ [Intraday News Trigger] Found {len(actionable)} actionable signals. Evaluating Agent 2...")
-                pipeline.agent2.run()
-                pipeline.agent3.poll_and_update()
+        from datetime import datetime, timedelta
+        now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        ist_minutes = now_ist.hour * 60 + now_ist.minute
+
+        # Strictly only place new orders during 09:15 to 15:00 IST
+        if (9 * 60 + 15) <= ist_minutes <= (15 * 60):
+            if events:
+                actionable = [e for e in events if e.trade_action in ["BUY", "SHORT"] and not e.processed_for_order]
+                if actionable:
+                    logger.info(f"⚡ [Intraday News Trigger] Found {len(actionable)} actionable signals before 15:00 IST. Evaluating Agent 2...")
+                    pipeline.agent2.run()
+                    pipeline.agent3.poll_and_update()
+        elif ist_minutes <= (15 * 60 + 30):
+            # Between 15:00 and 15:30: Only monitor/square-off existing active positions, no new orders!
+            pipeline.agent3.poll_and_update()
     except Exception as e:
         logger.error(f"Intraday news pipeline error: {e}")
 
