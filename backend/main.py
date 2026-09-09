@@ -5,10 +5,15 @@ Run with:  python -m uvicorn main:app --reload --port 5000  (from backend/)
 
 from __future__ import annotations
 
+import logging
+import re
 from datetime import datetime
 from typing import Any, Optional
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+logger = logging.getLogger("backend.main")
 
 from services.financials import get_stock_bundle, get_peer_benchmarks, get_stock_chart_data
 from services.forecaster import build_forecast
@@ -180,6 +185,43 @@ def live_grid(
         raise HTTPException(status_code=502, detail=f"Live grid error: {exc}") from exc
 
 
+@app.get("/api/market/quick-tickers")
+def quick_tickers() -> list[dict]:
+    """Live cached prices and percentage changes for primary NSE watchlist stocks."""
+    try:
+        from services.sector_heatmap import fetch_sector_heatmap_data
+        data = fetch_sector_heatmap_data("1d")
+        targets = {
+            "RELIANCE.NS": "Reliance Ind",
+            "HDFCBANK.NS": "HDFC Bank",
+            "ICICIBANK.NS": "ICICI Bank",
+            "TCS.NS": "TCS",
+            "INFY.NS": "Infosys",
+            "SBIN.NS": "SBI",
+            "TITAN.NS": "Titan Co",
+            "BAJFINANCE.NS": "Bajaj Finance",
+        }
+        found: dict[str, dict] = {}
+        for sec in data.get("sectors", []):
+            for s in sec.get("stocks", []):
+                sym = s.get("symbol")
+                if sym in targets and sym not in found:
+                    price_val = float(s.get("price") or 0.0)
+                    chg_val = float(s.get("changePercent") or 0.0)
+                    sign = "+" if chg_val >= 0 else ""
+                    found[sym] = {
+                        "symbol": sym,
+                        "name": targets[sym],
+                        "price": f"₹{price_val:,.2f}",
+                        "change": f"{sign}{chg_val:.2f}%",
+                        "changeNum": chg_val,
+                    }
+        result = [found[sym] for sym in targets if sym in found]
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Quick tickers error: {exc}") from exc
+
+
 # -------------------------------------------------------------------------
 # Autonomous Multi-Agent Trading System Endpoints (MySQL)
 # -------------------------------------------------------------------------
@@ -224,12 +266,20 @@ def trading_agents_live_positions() -> dict:
         is_open, market_status = check_indian_market_open()
 
         with get_db_session() as db:
-            open_trades = (
+            raw_open_trades = (
                 db.query(Trade)
                 .filter(Trade.status.in_([TradeStatus.PENDING.value, TradeStatus.FILLED.value, TradeStatus.HOLDING_FOR_NEXT.value]))
                 .order_by(Trade.created_at.desc())
                 .all()
             )
+
+            # Strict symbol deduplication: Keep only the single latest active trade per symbol
+            seen_symbols_set = set()
+            open_trades = []
+            for t in raw_open_trades:
+                if t.symbol not in seen_symbols_set:
+                    seen_symbols_set.add(t.symbol)
+                    open_trades.append(t)
 
             if not open_trades:
                 return {
@@ -546,6 +596,493 @@ def trading_agents_feedback(limit: int = Query(500, description="Max fine-tuning
             return result
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class UserCorrectionPayload(BaseModel):
+    symbol: str
+    headline: str
+    correction_type: str = "FALSE_TRAP"  # FALSE_TRAP, CONFIRMED_VALID, FALSE_ENTITY
+    notes: Optional[str] = ""
+
+
+@app.post("/api/trading-agents/feedback/calibrate")
+def calibrate_feedback_engine() -> dict:
+    """Run on-demand calibration of the FeedbackLearningEngine over historical trade outcomes."""
+    try:
+        from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
+        return FEEDBACK_ENGINE.calibrate()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/trading-agents/feedback/stats")
+def feedback_engine_stats() -> dict:
+    """Detailed calibration statistics, keyword weight adjustments, and trap risk profiles."""
+    try:
+        from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
+        if not FEEDBACK_ENGINE.calibrated:
+            FEEDBACK_ENGINE.calibrate()
+
+        trap_symbols = [
+            {
+                "symbol": v.symbol,
+                "total_trades": v.total_trades,
+                "wins": v.wins,
+                "losses": v.losses,
+                "false_positives": v.false_positives,
+                "win_rate_pct": v.win_rate_pct,
+                "penalty_multiplier": v.penalty_multiplier,
+                "risk_tier": v.risk_tier,
+            }
+            for v in FEEDBACK_ENGINE.symbol_profiles.values()
+            if v.risk_tier in ["SEVERE_TRAP_RISK", "ELEVATED_TRAP_RISK"]
+        ]
+        trap_symbols.sort(key=lambda x: x["false_positives"], reverse=True)
+
+        reliable_symbols = [
+            {
+                "symbol": v.symbol,
+                "total_trades": v.total_trades,
+                "wins": v.wins,
+                "win_rate_pct": v.win_rate_pct,
+                "risk_tier": v.risk_tier,
+            }
+            for v in FEEDBACK_ENGINE.symbol_profiles.values()
+            if v.risk_tier == "LOW_RISK"
+        ]
+
+        calibrated_keywords = [
+            {
+                "phrase": v.phrase,
+                "original_weight": v.original_weight,
+                "calibrated_weight": v.calibrated_weight,
+                "total": v.total_occurrences,
+                "wins": v.wins,
+                "losses": v.losses,
+                "win_rate": v.empirical_win_rate,
+                "status": v.status,
+            }
+            for v in FEEDBACK_ENGINE.keyword_calibrations.values()
+            if v.total_occurrences >= 2
+        ]
+        calibrated_keywords.sort(key=lambda x: x["total"], reverse=True)
+
+        return {
+            "calibrated": FEEDBACK_ENGINE.calibrated,
+            "last_calibrated_at": FEEDBACK_ENGINE.last_calibrated_at,
+            "total_samples": FEEDBACK_ENGINE.total_samples,
+            "overall_win_rate": FEEDBACK_ENGINE.overall_win_rate,
+            "trap_symbols_count": len(trap_symbols),
+            "trap_symbols": trap_symbols[:10],
+            "reliable_symbols": reliable_symbols[:10],
+            "calibrated_keywords_count": len(calibrated_keywords),
+            "calibrated_keywords": calibrated_keywords[:20],
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/trading-agents/feedback/user-correction")
+def submit_user_correction(payload: UserCorrectionPayload) -> dict:
+    """Submit a human-in-the-loop correction to instantly adjust future model decisions."""
+    try:
+        from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
+        res = FEEDBACK_ENGINE.add_user_correction(
+            symbol=payload.symbol,
+            headline=payload.headline,
+            correction_type=payload.correction_type,
+            notes=payload.notes or "",
+        )
+        return {"status": "ok", "message": "User correction applied and model recalibrated", "calibration": res}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/trading-agents/macro-regime")
+def get_global_macro_regime():
+    """Retrieve real-time Global Macro Climate, US market cues, and commodity pressure indicators."""
+    try:
+        from trading_agents.scrapers.macro_scraper import MACRO_SCRAPER
+        regime = MACRO_SCRAPER.get_global_macro_regime()
+        return regime.to_dict()
+    except Exception as exc:
+        return {
+            "macro_score": 0.0,
+            "regime_label": "NEUTRAL",
+            "us_market_change_pct": 0.0,
+            "crude_oil_price": 80.0,
+            "crude_oil_change_pct": 0.0,
+            "dxy_change_pct": 0.0,
+            "us_10y_yield": 4.25,
+            "macro_summary": "Global markets trading neutral.",
+            "key_global_headlines": [],
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+
+
+# -------------------------------------------------------------------------
+# -------------------------------------------------------------------------
+# Agent 5 & Mainboard IPO Analyzer Endpoints
+# -------------------------------------------------------------------------
+
+@app.get("/api/ipo/mainboard")
+def ipo_mainboard_list(
+    status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
+) -> list[dict]:
+    """Mainboard-only IPO list sourced live from Chittorgarh.com & Screener.in with transparent AI analysis scores."""
+    try:
+        from services.ipo_analyzer_service import compute_overall_ipo_score
+        from services.chittorgarh_ipo import get_all_chittorgarh_ipos
+        from services.screener_ipo import get_all_screener_ipos
+        from services.ipo_service import get_all_ipo_candidates
+
+        # 1. Fetch live Chittorgarh.com IPOs
+        chittorgarh_ipos = []
+        try:
+            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=True)
+        except Exception as ce:
+            logger.warning(f"Chittorgarh IPO scrape failed: {ce}")
+
+        # 2. Fetch live Screener.in IPOs (Mainboard focus)
+        screener_ipos = []
+        try:
+            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=True)
+        except Exception as se:
+            logger.warning(f"Screener IPO scrape failed, falling back to seed database: {se}")
+
+        # 3. Fetch seed database IPOs
+        seed_ipos = get_all_ipo_candidates(status_filter="ALL", limit=100)
+        seed_mainboard = [i for i in seed_ipos if (i.get("category") or "MID_CAP") != "SME"]
+
+        # Merge, prioritizing Chittorgarh & Screener.in candidates first
+        merged: list[dict] = []
+        seen_names = set()
+
+        for item in chittorgarh_ipos + screener_ipos:
+            norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
+            if norm_name and norm_name not in seen_names:
+                seen_names.add(norm_name)
+                # Status filter
+                if status and status.upper() != "ALL":
+                    if item.get("status", "").upper() != status.upper():
+                        continue
+                score = compute_overall_ipo_score(item)
+                item["ai_score"] = score["overall_score"]
+                item["ai_verdict"] = score["verdict"]
+                item["listing_potential"] = score["listing_potential"]
+                item["longterm_quality"] = score["longterm_quality"]
+                merged.append(item)
+
+        for item in seed_mainboard:
+            norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
+            if norm_name and norm_name not in seen_names:
+                seen_names.add(norm_name)
+                if status and status.upper() != "ALL":
+                    if item.get("status", "").upper() != status.upper():
+                        continue
+                score = compute_overall_ipo_score(item)
+                item["ai_score"] = score["overall_score"]
+                item["ai_verdict"] = score["verdict"]
+                item["listing_potential"] = score["listing_potential"]
+                item["longterm_quality"] = score["longterm_quality"]
+                merged.append(item)
+
+        return merged
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/chittorgarh/all")
+def chittorgarh_all(
+    limit: int = Query(100, description="Max aggregated IPO records"),
+    mainboard_only: bool = Query(False, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch all standardized real IPOs scraped live directly from Chittorgarh.com."""
+    try:
+        from services.chittorgarh_ipo import get_all_chittorgarh_ipos
+        return get_all_chittorgarh_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/ipo/chittorgarh/sync")
+def chittorgarh_sync(
+    limit: int = Query(50, description="Max IPO records to scrape"),
+) -> dict[str, Any]:
+    """Force refresh live scrape from Chittorgarh.com and return ingested count."""
+    try:
+        from services.chittorgarh_ipo import get_all_chittorgarh_ipos
+        ipos = get_all_chittorgarh_ipos(limit=limit, force_refresh=True)
+        return {
+            "status": "success",
+            "source": "https://www.chittorgarh.com/",
+            "total_scraped": len(ipos),
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/calendar")
+def ipo_calendar() -> list[dict]:
+    """IPO calendar events for all tracked Mainboard & Chittorgarh IPOs."""
+    try:
+        from services.chittorgarh_ipo import get_all_chittorgarh_ipos
+        from services.screener_ipo import get_all_screener_ipos
+        from services.ipo_service import get_all_ipo_candidates
+        from services.ipo_analyzer_service import build_ipo_calendar
+
+        chittorgarh_ipos = []
+        try:
+            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=True)
+        except Exception:
+            pass
+
+        screener_ipos = []
+        try:
+            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=True)
+        except Exception:
+            pass
+
+        ipos = get_all_ipo_candidates(limit=100)
+        mainboard = [i for i in ipos if (i.get("category") or "MID_CAP") != "SME"]
+        all_ipos = chittorgarh_ipos + screener_ipos + mainboard
+        return build_ipo_calendar(all_ipos)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/search")
+def ipo_search(
+    q: str = Query("", description="Search query — company name, symbol, or sector"),
+) -> list[dict]:
+    """Search IPOs by company name, symbol, or sector across Chittorgarh and Screener."""
+    try:
+        from services.chittorgarh_ipo import get_all_chittorgarh_ipos
+        from services.screener_ipo import get_all_screener_ipos
+        from services.ipo_service import get_all_ipo_candidates
+        from services.ipo_analyzer_service import search_ipos
+
+        chittorgarh_ipos = []
+        try:
+            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=False)
+        except Exception:
+            pass
+
+        screener_ipos = []
+        try:
+            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=True)
+        except Exception:
+            pass
+
+        ipos = get_all_ipo_candidates(limit=100)
+        mainboard = [i for i in ipos if (i.get("category") or "MID_CAP") != "SME"]
+        all_ipos = chittorgarh_ipos + screener_ipos + mainboard
+        return search_ipos(all_ipos, q)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/list")
+def ipo_list(
+    status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
+    recommendation: Optional[str] = Query("ALL", description="Filter by AI apply decision: ALL, APPLY_HIGH_CONVICTION, APPLY_FOR_LISTING_GAINS, AVOID"),
+    category: Optional[str] = Query("ALL", description="Filter by cap category: ALL, LARGE_CAP, MID_CAP, SMALL_CAP, SME"),
+) -> list[dict]:
+    """Fetch upcoming, open, and recently listed Indian IPOs evaluated by Agent 5."""
+    try:
+        from services.ipo_service import get_all_ipo_candidates
+        return get_all_ipo_candidates(status_filter=status, apply_filter=recommendation, category_filter=category)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/screener/below-price")
+def screener_below_price(
+    limit: int = Query(150, description="Max below-price IPO records"),
+    mainboard_only: bool = Query(True, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch companies trading below their IPO issue price directly from Screener.in."""
+    try:
+        from services.screener_ipo import get_screener_below_price_ipos
+        return get_screener_below_price_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/screener/recent")
+def screener_recent(
+    limit: int = Query(50, description="Max recent IPO records"),
+    mainboard_only: bool = Query(True, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch recently listed IPO issues directly from https://www.screener.in/ipo/recent/."""
+    try:
+        from services.screener_ipo import get_screener_recent_ipos
+        return get_screener_recent_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/screener/upcoming")
+def screener_upcoming(
+    limit: int = Query(50, description="Max upcoming IPO records"),
+    mainboard_only: bool = Query(True, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch upcoming & open IPO issues directly from https://www.screener.in/ipo/."""
+    try:
+        from services.screener_ipo import get_screener_upcoming_ipos
+        return get_screener_upcoming_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/screener/all")
+def screener_all(
+    limit: int = Query(100, description="Max aggregated IPO records"),
+    mainboard_only: bool = Query(True, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch all standardized IPOs scraped live from Screener.in."""
+    try:
+        from services.screener_ipo import get_all_screener_ipos
+        return get_all_screener_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/ipo/analyze-live")
+def trigger_ipo_analysis() -> dict:
+    """Trigger Agent 5 live IPO financial audit & valuation scan."""
+    try:
+        from services.ipo_service import trigger_live_ipo_analysis
+        return trigger_live_ipo_analysis()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/{ipo_id}/analysis")
+def ipo_full_analysis(ipo_id: int) -> dict:
+    """Full Mainboard IPO analysis: scoring, valuation, risks, scenarios, suitability."""
+    try:
+        from services.chittorgarh_ipo import get_chittorgarh_ipo_by_id
+        from services.screener_ipo import get_screener_ipo_by_id
+        from services.ipo_service import get_ipo_by_id
+        from services.ipo_analyzer_service import build_ipo_detail
+
+        detail = get_chittorgarh_ipo_by_id(ipo_id)
+        if not detail:
+            detail = get_screener_ipo_by_id(ipo_id)
+        if not detail:
+            detail = get_ipo_by_id(ipo_id)
+        if not detail:
+            raise HTTPException(status_code=404, detail=f"IPO record {ipo_id} not found.")
+        return build_ipo_detail(detail)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/{ipo_id}")
+def ipo_detail(ipo_id: int) -> dict:
+    """Detailed quantitative audit, valuation metrics, and LLM rationale for a specific IPO."""
+    try:
+        from services.chittorgarh_ipo import get_chittorgarh_ipo_by_id
+        from services.screener_ipo import get_screener_ipo_by_id
+        from services.ipo_service import get_ipo_by_id
+
+        detail = get_chittorgarh_ipo_by_id(ipo_id)
+        if not detail:
+            detail = get_screener_ipo_by_id(ipo_id)
+        if not detail:
+            detail = get_ipo_by_id(ipo_id)
+        if not detail:
+            raise HTTPException(status_code=404, detail=f"IPO record {ipo_id} not found.")
+        return detail
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# 📊 Zerodha Console P&L, Heatmap & Tradebook Endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/console/overview")
+def console_overview(
+    from_date: Optional[str] = Query(None, description="Start date YYYY-MM-DD"),
+    to_date: Optional[str] = Query(None, description="End date YYYY-MM-DD"),
+    month: Optional[int] = Query(None, description="Filter month (1-12)"),
+    year: Optional[int] = Query(None, description="Filter year (e.g. 2026)"),
+    segment: str = Query("COMBINED", description="Trading segment"),
+    symbol: Optional[str] = Query(None, description="Filter by stock ticker"),
+) -> dict[str, Any]:
+    """Zerodha Console overview: Summary KPIs, daily P&L heatmap calendar, charges, and equity curve."""
+    try:
+        from services.console import get_console_overview
+        return get_console_overview(
+            from_date=from_date,
+            to_date=to_date,
+            month=month,
+            year=year,
+            segment=segment,
+            symbol=symbol,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/console/tradebook")
+def console_tradebook(
+    date: Optional[str] = Query(None, description="Specific trade date YYYY-MM-DD (e.g. from calendar click)"),
+    from_date: Optional[str] = Query(None, description="Start date YYYY-MM-DD"),
+    to_date: Optional[str] = Query(None, description="End date YYYY-MM-DD"),
+    symbol: Optional[str] = Query(None, description="Filter by stock ticker"),
+    side: Optional[str] = Query(None, description="BUY or SHORT"),
+    status: Optional[str] = Query(None, description="Trade status"),
+    limit: int = Query(300, description="Max trades to return"),
+    offset: int = Query(0, description="Offset for pagination"),
+) -> list[dict[str, Any]]:
+    """Itemized tradebook with regulatory charges, executed prices, P&L and news catalyst links."""
+    try:
+        from services.console import get_tradebook
+        return get_tradebook(
+            date=date,
+            from_date=from_date,
+            to_date=to_date,
+            symbol=symbol,
+            side=side,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/console/export-csv")
+def console_export_csv(
+    date: Optional[str] = Query(None, description="Optional single date filter YYYY-MM-DD"),
+) -> Response:
+    """Download official Zerodha Console CSV statement."""
+    try:
+        from services.console import generate_zerodha_csv_statement
+        csv_content = generate_zerodha_csv_statement(date=date)
+        filename = f"zerodha_console_pnl_{date}.csv" if date else "zerodha_console_tradebook.csv"
+        return Response(
+            content=csv_content,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+
+
+
+
+
 
 
 

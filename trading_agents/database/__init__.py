@@ -7,6 +7,7 @@ from trading_agents.database.models import (
     TickLog,
     AgentEvaluation,
     FeedbackDataset,
+    IPOCandidate,
     TradeSide,
     TradeStatus,
     SentimentConviction,
@@ -20,6 +21,7 @@ __all__ = [
     "TickLog",
     "AgentEvaluation",
     "FeedbackDataset",
+    "IPOCandidate",
     "TradeSide",
     "TradeStatus",
     "SentimentConviction",
@@ -29,3 +31,4 @@ __all__ = [
     "get_db_session",
     "get_engine",
 ]
+

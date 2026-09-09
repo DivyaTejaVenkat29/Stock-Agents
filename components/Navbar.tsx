@@ -6,12 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
+  BarChart3,
   Building2,
   Command,
   Flame,
   Globe2,
   Menu,
   Minus,
+  Rocket,
   Search,
   Sparkles,
   Target,
@@ -180,11 +182,13 @@ export default function Navbar({
   };
 
   const navItems = [
-    { href: "/", label: "Forecast Terminal", icon: Activity },
-    { href: "/nifty100", label: "Nifty 100 Targets", icon: Target },
-    { href: "/news-analysis", label: "News Regimes", icon: Globe2 },
-    { href: "/heatmap", label: "Sector Heatmap & Live", icon: Flame },
-    { href: "/trading-agents", label: "Autonomous Agents", icon: Sparkles },
+    { href: "/", label: "Terminal", icon: Activity },
+    { href: "/nifty100", label: "Nifty 100", icon: Target },
+    { href: "/news-analysis", label: "News", icon: Globe2 },
+    { href: "/heatmap", label: "Heatmap", icon: Flame },
+    { href: "/trading-agents", label: "Agents", icon: Sparkles },
+    { href: "/ipo-analyzer", label: "IPOs", icon: Rocket },
+    { href: "/console", label: "Console", icon: BarChart3 },
   ];
 
   return (
@@ -192,8 +196,17 @@ export default function Navbar({
       {/* Primary Top Bar */}
       <div className="flex h-14 w-full items-center justify-between gap-3 px-3 sm:px-5">
         {/* Sidebar Toggle & Brand */}
-        <div className="flex items-center gap-3">
-
+        <div className="flex items-center gap-2 sm:gap-3">
+          {onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              className="lg:hidden flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-2 text-muted-foreground hover:text-foreground hover:bg-surface-3 transition-colors"
+              title="Toggle Sidebar Menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+          )}
           <Link href="/" className="flex items-center gap-2 font-bold tracking-tight text-foreground transition-opacity hover:opacity-90">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-rev/15 text-rev border border-rev/30">
               <Activity className="h-4 w-4" />
@@ -204,7 +217,7 @@ export default function Navbar({
 
         <nav className="hidden lg:flex items-center gap-1 rounded-lg border border-border/70 bg-surface-2/60 p-1 text-xs font-medium">
           {navItems.map(({ href, label, icon: Icon }) => {
-            const isActive = pathname === href;
+            const isActive = pathname === href || (href !== "/" && pathname.startsWith(href));
             return (
               <Link
                 key={href}

@@ -7,8 +7,14 @@ from typing import Any, Optional
 import requests
 
 from trading_agents.config import CONFIG
-from trading_agents.database import NewsEvent, SentimentConviction, get_db_session
+from trading_agents.database import (
+    NewsEvent,
+    SentimentConviction,
+    get_db_session,
+)
 from trading_agents.scrapers.news_scraper import PreMarketNewsScraper
+from trading_agents.scrapers.macro_scraper import MACRO_SCRAPER, GlobalMacroRegime
+from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
 
 logger = logging.getLogger("trading_agents.agent1")
 
@@ -32,7 +38,10 @@ class PreMarketSentimentAgent:
         """
         logger.info("⚡ [Agent 1] Starting Real-Time Live News Ingestion & Sentiment Analysis...")
 
-        # 1. Ingest 100% live news
+        # 1. Fetch Live Global Macro Climate
+        macro_regime = MACRO_SCRAPER.get_global_macro_regime()
+
+        # 2. Ingest 100% live news
         news_items = custom_news if custom_news is not None else self.scraper.scrape_all_sources()
 
         if not news_items:
@@ -42,7 +51,7 @@ class PreMarketSentimentAgent:
         saved_events: list[NewsEvent] = []
         seen_headlines: set[str] = set()
 
-        # 2. Analyze sentiment for each live news item (deduplicated)
+        # 3. Analyze sentiment for each live news item (deduplicated & macro-aware)
         with get_db_session() as db:
             # Query recent headlines from DB to avoid inserting duplicates across runs
             recent_headlines = {
@@ -60,6 +69,7 @@ class PreMarketSentimentAgent:
                     summary=item.get("summary", ""),
                     symbol=item["symbol"],
                     company_name=item["company_name"],
+                    macro_regime=macro_regime,
                 )
 
                 event = NewsEvent(
@@ -88,119 +98,108 @@ class PreMarketSentimentAgent:
 
         actionable = [e for e in saved_events if e.trade_action in ["BUY", "SHORT"]]
         logger.info(
-            f"✅ [Agent 1] Processed {len(saved_events)} live news items. Found {len(actionable)} high-conviction signals."
+            f"✅ [Agent 1] Processed {len(saved_events)} live news items under Global Macro: {macro_regime.regime_label} ({macro_regime.macro_score:+.2f}). Found {len(actionable)} high-conviction signals."
         )
         return saved_events
 
     def analyze_sentiment(
-        self, headline: str, summary: str, symbol: str, company_name: str
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
     ) -> dict[str, Any]:
         """
-        Evaluate financial sentiment for a specific Indian stock using:
-        1. Local Ollama (if OLLAMA_MODEL configured) - 100% Free, Unlimited, Offline
-        2. Groq High-Speed Cloud API (if GROQ_API_KEY configured)
-        3. Google Gemini API (if GEMINI_API_KEY configured)
-        4. OpenAI API (if OPENAI_API_KEY configured)
-        5. Built-in Dalal Street Quant NLP Engine (zero-cost, deterministic fallback)
+        Evaluate financial sentiment for a specific Indian stock against the Global Macro backdrop.
         """
         # Option 1: Local Ollama (Zero rate limits, runs offline)
         if CONFIG.ollama_model:
             try:
-                return self._call_ollama_llm(headline, summary, symbol, company_name)
+                return self._call_ollama_llm(headline, summary, symbol, company_name, macro_regime)
             except Exception as e:
                 logger.warning(f"Ollama sentiment call failed: {e}. Falling back...")
 
         # Option 2: Groq Ultra-Fast API
         if CONFIG.groq_api_key:
             try:
-                return self._call_groq_llm(headline, summary, symbol, company_name)
+                return self._call_groq_llm(headline, summary, symbol, company_name, macro_regime)
             except Exception as e:
                 logger.warning(f"Groq sentiment call failed: {e}. Falling back...")
 
         # Option 3: Google Gemini API
         if CONFIG.gemini_api_key:
             try:
-                return self._call_gemini_llm(headline, summary, symbol, company_name)
+                return self._call_gemini_llm(headline, summary, symbol, company_name, macro_regime)
             except Exception as e:
                 logger.warning(f"Gemini sentiment call failed: {e}. Falling back...")
 
         # Option 4: OpenAI API
         if CONFIG.openai_api_key:
             try:
-                return self._call_openai_llm(headline, summary, symbol, company_name)
+                return self._call_openai_llm(headline, summary, symbol, company_name, macro_regime)
             except Exception as e:
                 logger.warning(f"OpenAI sentiment call failed: {e}. Falling back...")
 
         # Option 5: Built-in Quant NLP Engine
-        return self._quant_rule_engine(headline, summary, symbol, company_name)
-
-    def _call_ollama_llm(
-        self, headline: str, summary: str, symbol: str, company_name: str
-    ) -> dict[str, Any]:
-        """Query local Ollama instance (e.g. deepseek-r1:14b, llama3.1:8b, qwen2.5:14b)."""
-        url = f"{CONFIG.ollama_base_url.rstrip('/')}/api/generate"
-        prompt = f"""You are an elite quantitative analyst on Dalal Street.
-Analyze the pre-market financial news for stock: {company_name} ({symbol}).
-
-Headline: "{headline}"
-Summary: "{summary}"
-
-Evaluate the expected intraday price impact on NSE market open.
-Output valid JSON only with keys:
-- sentiment_score: float between -1.0 (extremely bearish) and +1.0 (extremely bullish)
-- confidence_pct: float (0 to 100)
-- reasoning: brief concise fundamental rationale (1-2 sentences)
-- trade_action: "BUY" if sentiment_score >= 0.45 and confidence >= 60, "SHORT" if sentiment_score <= -0.45 and confidence >= 60, else "AVOID"
-"""
-        payload = {
-            "model": CONFIG.ollama_model,
-            "prompt": prompt,
-            "stream": False,
-            "format": "json",
-            "options": {
-                "temperature": 0.1,
-                "num_predict": 300,
-            },
-        }
-        res = requests.post(url, json=payload, timeout=180)
-        if res.status_code == 200:
-            raw_text = res.json().get("response", "")
-            if "</think>" in raw_text:
-                raw_text = raw_text.split("</think>")[-1].strip()
-            parsed = json.loads(raw_text)
-            score = float(parsed.get("sentiment_score", 0.0))
-            conf = float(parsed.get("confidence_pct", 75.0))
-            action = parsed.get("trade_action", "AVOID")
-            conviction = self._score_to_conviction(score)
-            return {
-                "sentiment_score": round(score, 3),
-                "conviction": conviction,
-                "confidence_pct": round(conf, 1),
-                "reasoning": parsed.get("reasoning", f"Ollama {CONFIG.ollama_model} assessment"),
-                "trade_action": action,
-            }
-        raise RuntimeError(f"Ollama HTTP {res.status_code}: {res.text}")
+        return self._quant_rule_engine(headline, summary, symbol, company_name, macro_regime)
 
     def _call_groq_llm(
-        self, headline: str, summary: str, symbol: str, company_name: str
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
     ) -> dict[str, Any]:
-        """Query Groq ultra-low latency inference engine using Groq SDK client."""
+        """Query Groq ultra-low latency inference engine using Groq SDK client with DPO feedback integration."""
         from groq import Groq
 
         model = CONFIG.groq_model or "openai/gpt-oss-120b"
         client = Groq(api_key=CONFIG.groq_api_key.strip(), max_retries=0)
-        prompt = f"""You are an elite quantitative analyst on Dalal Street.
-Analyze the pre-market financial news for stock: {company_name} ({symbol}).
 
+        macro_block = ""
+        macro_score = macro_regime.macro_score if macro_regime else 0.0
+        regime_label = macro_regime.regime_label if macro_regime else "NEUTRAL"
+
+        if macro_regime:
+            macro_block = f"""
+GLOBAL MACROECONOMIC CLIMATE:
+- Global Regime: {regime_label} (Macro Beta Score: {macro_score:+.2f})
+- US Indices: {macro_regime.us_market_change_pct:+.2f}% | Brent Crude: ${macro_regime.crude_oil_price:.2f}/bbl ({macro_regime.crude_oil_change_pct:+.2f}%)
+- Macro Drivers: {macro_regime.macro_summary}
+"""
+
+        # Dynamic Threshold Scaling based on Global Macro Climate
+        if macro_score < -0.15:
+            # BEARISH MACRO: High bar for BUY (0.70+), Lower bar for SHORT (-0.30)
+            buy_thresh, short_thresh = 0.70, -0.30
+        elif macro_score > 0.15:
+            # BULLISH MACRO: Normal bar for BUY (0.45), High bar for SHORT (-0.65)
+            buy_thresh, short_thresh = 0.45, -0.65
+        else:
+            # NEUTRAL MACRO: Balanced
+            buy_thresh, short_thresh = 0.50, -0.45
+
+        # Dynamic Feedback Memory Retrieval (Past Traps & Confirmed Wins)
+        feedback_context = FEEDBACK_ENGINE.retrieve_dynamic_feedback_context(symbol, headline)
+
+        prompt = f"""You are an elite quantitative hedge fund analyst on Dalal Street.
+Analyze the pre-market financial catalyst for Indian stock: {company_name} ({symbol}) in the context of the current global macro regime.
+{macro_block}
+COMPANY CATALYST:
 Headline: "{headline}"
 Summary: "{summary}"
 
-Evaluate the expected intraday price impact on NSE market open.
-Output valid JSON only with keys:
+DYNAMIC DPO FEEDBACK & PAST DALAL STREET TRAP LESSONS:
+{feedback_context}
+
+DECISION GUIDELINES:
+1. Output valid JSON only:
 - sentiment_score: float between -1.0 (extremely bearish) and +1.0 (extremely bullish)
 - confidence_pct: float (0 to 100)
-- reasoning: brief concise fundamental rationale (1-2 sentences)
-- trade_action: "BUY" if sentiment_score >= 0.45 and confidence >= 60, "SHORT" if sentiment_score <= -0.45 and confidence >= 60, else "AVOID"
+- reasoning: brief concise fundamental & macro rationale (1-2 sentences)
+- trade_action: "BUY" if sentiment_score >= {buy_thresh} and confidence >= 60, "SHORT" if sentiment_score <= {short_thresh} and confidence >= 60, else "AVOID"
 """
         try:
             completion = client.chat.completions.create(
@@ -219,62 +218,98 @@ Output valid JSON only with keys:
             score = float(parsed.get("sentiment_score", 0.0))
             conf = float(parsed.get("confidence_pct", 75.0))
             action = parsed.get("trade_action", "AVOID")
+
+            # Fallback check against dynamic thresholds
+            if action == "BUY" and score < buy_thresh:
+                action = "AVOID"
+            elif action == "SHORT" and score > short_thresh:
+                action = "AVOID"
+
             conviction = self._score_to_conviction(score)
             return {
                 "sentiment_score": round(score, 3),
                 "conviction": conviction,
                 "confidence_pct": round(conf, 1),
-                "reasoning": parsed.get("reasoning", f"Groq {model} catalyst assessment"),
+                "reasoning": parsed.get("reasoning", f"Groq {model} macro assessment"),
                 "trade_action": action,
             }
         except Exception as e:
-            err_str = str(e)
-            # If rate-limited (429), immediately fall back to Quant NLP engine without hanging
-            if "429" in err_str or "rate_limit" in err_str.lower():
-                return self._quant_rule_engine(headline, summary, symbol, company_name)
-            
-            # If model not found, try openai/gpt-oss-120b or openai/gpt-oss-20b
-            if "model_not_found" in err_str or "404" in err_str:
-                for alt in ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.6-27b"]:
-                    if alt != model:
-                        try:
-                            completion = client.chat.completions.create(
-                                model=alt,
-                                messages=[
-                                    {"role": "system", "content": "You are a quantitative financial sentiment model that strictly outputs JSON."},
-                                    {"role": "user", "content": prompt},
-                                ],
-                                response_format={"type": "json_object"},
-                                temperature=0.1,
-                            )
-                            raw_text = completion.choices[0].message.content
-                            if "</think>" in raw_text:
-                                raw_text = raw_text.split("</think>")[-1].strip()
-                            parsed = json.loads(raw_text)
-                            return {
-                                "sentiment_score": round(float(parsed.get("sentiment_score", 0.0)), 3),
-                                "conviction": self._score_to_conviction(float(parsed.get("sentiment_score", 0.0))),
-                                "confidence_pct": round(float(parsed.get("confidence_pct", 75.0)), 1),
-                                "reasoning": parsed.get("reasoning", f"Groq {alt} catalyst assessment"),
-                                "trade_action": parsed.get("trade_action", "AVOID"),
-                            }
-                        except Exception:
-                            pass
+            logger.debug(f"Groq API error: {e}. Falling back to Quant NLP engine...")
+            return self._quant_rule_engine(headline, summary, symbol, company_name, macro_regime)
 
-            return self._quant_rule_engine(headline, summary, symbol, company_name)
+    def _call_ollama_llm(
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
+    ) -> dict[str, Any]:
+        """Query local Ollama instance with dynamic feedback injection."""
+        url = "http://localhost:11434/api/generate"
+        feedback_context = FEEDBACK_ENGINE.retrieve_dynamic_feedback_context(symbol, headline)
+        macro_desc = f"Global Macro: {macro_regime.regime_label} ({macro_regime.macro_score:+.2f})" if macro_regime else ""
+
+        prompt = f"""You are a quantitative financial sentiment model for Indian stocks on Dalal Street.
+Analyze pre-market news for: {company_name} ({symbol}).
+{macro_desc}
+Headline: "{headline}"
+Summary: "{summary}"
+
+HISTORICAL TRADE FEEDBACK & TRAP LESSONS:
+{feedback_context}
+
+Output valid JSON only with keys:
+- sentiment_score: float between -1.0 and +1.0
+- confidence_pct: float between 0 and 100
+- reasoning: brief fundamental rationale
+- trade_action: "BUY", "SHORT", or "AVOID"
+"""
+        payload = {
+            "model": CONFIG.ollama_model,
+            "prompt": prompt,
+            "stream": False,
+            "format": "json",
+        }
+        res = requests.post(url, json=payload, timeout=15)
+        if res.status_code == 200:
+            parsed = json.loads(res.json().get("response", "{}"))
+            score = float(parsed.get("sentiment_score", 0.0))
+            conf = float(parsed.get("confidence_pct", 70.0))
+            action = parsed.get("trade_action", "AVOID")
+            conviction = self._score_to_conviction(score)
+            return {
+                "sentiment_score": round(score, 3),
+                "conviction": conviction,
+                "confidence_pct": round(conf, 1),
+                "reasoning": parsed.get("reasoning", f"Ollama {CONFIG.ollama_model} assessment"),
+                "trade_action": action,
+            }
+        raise RuntimeError(f"Ollama returned HTTP {res.status_code}: {res.text}")
 
     def _call_gemini_llm(
-        self, headline: str, summary: str, symbol: str, company_name: str
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
     ) -> dict[str, Any]:
-        """Query Google Gemini API directly."""
+        """Query Google Gemini API directly with dynamic feedback injection."""
         model_name = "gemini-1.5-flash"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={CONFIG.gemini_api_key}"
         headers = {"Content-Type": "application/json"}
+        feedback_context = FEEDBACK_ENGINE.retrieve_dynamic_feedback_context(symbol, headline)
+        macro_desc = f"Global Macro: {macro_regime.regime_label} ({macro_regime.macro_score:+.2f})" if macro_regime else ""
+
         prompt = f"""You are an elite quantitative analyst on Dalal Street.
 Analyze the pre-market financial news for stock: {company_name} ({symbol}).
-
+{macro_desc}
 Headline: "{headline}"
 Summary: "{summary}"
+
+HISTORICAL FEEDBACK & PAST DALAL STREET TRAP LESSONS:
+{feedback_context}
 
 Evaluate the expected intraday price impact on NSE market open.
 Output valid JSON only with keys:
@@ -305,19 +340,30 @@ Output valid JSON only with keys:
         raise RuntimeError(f"Gemini HTTP {res.status_code}: {res.text}")
 
     def _call_openai_llm(
-        self, headline: str, summary: str, symbol: str, company_name: str
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
     ) -> dict[str, Any]:
-        """Query LLM via OpenAI API."""
+        """Query LLM via OpenAI API with dynamic feedback injection."""
         url = "https://api.openai.com/v1/chat/completions"
         headers = {
             "Authorization": f"Bearer {CONFIG.openai_api_key}",
             "Content-Type": "application/json",
         }
+        feedback_context = FEEDBACK_ENGINE.retrieve_dynamic_feedback_context(symbol, headline)
+        macro_desc = f"Global Macro: {macro_regime.regime_label} ({macro_regime.macro_score:+.2f})" if macro_regime else ""
+
         prompt = f"""You are an elite quantitative analyst on Dalal Street.
 Analyze the pre-market financial news for stock: {company_name} ({symbol}).
-
+{macro_desc}
 Headline: "{headline}"
 Summary: "{summary}"
+
+HISTORICAL FEEDBACK & PAST DALAL STREET TRAP LESSONS:
+{feedback_context}
 
 Evaluate the expected intraday price impact on NSE market open.
 Output valid JSON only with keys:
@@ -350,29 +396,19 @@ Output valid JSON only with keys:
         raise RuntimeError(f"OpenAI HTTP {res.status_code}: {res.text}")
 
     def _quant_rule_engine(
-        self, headline: str, summary: str, symbol: str, company_name: str
+        self,
+        headline: str,
+        summary: str,
+        symbol: str,
+        company_name: str,
+        macro_regime: Optional[GlobalMacroRegime] = None,
     ) -> dict[str, Any]:
-        """Deterministic Quant NLP dictionary scoring specifically tuned for Indian market catalysts."""
+        """Empirically calibrated Quant NLP scoring incorporating closed-loop feedback weights & symbol reliability."""
         text = f"{headline} {summary}".lower()
 
-        bullish_weights = {
-            "q1 net profit up": 0.85, "q2 net profit up": 0.85, "q3 net profit up": 0.85, "q4 net profit up": 0.85,
-            "profit jump": 0.80, "profit surge": 0.85, "profit rise": 0.70, "profit up": 0.75, "grows": 0.60,
-            "beat estimate": 0.75, "beats estimate": 0.75, "bag order": 0.75, "bags order": 0.75,
-            "win contract": 0.75, "wins contract": 0.75, "awarded project": 0.70, "fda approval": 0.85,
-            "usfda clears": 0.80, "target price raised": 0.65, "upgrade to buy": 0.75, "retains buy": 0.70,
-            "rebound": 0.65, "strong margin": 0.60, "dividend declared": 0.50, "block deal buy": 0.55,
-            "rally": 0.60, "52-week high": 0.70, "order book robust": 0.70, "expansion": 0.50, "growth": 0.55,
-        }
-
-        bearish_weights = {
-            "q1 net profit down": -0.85, "q2 net profit down": -0.85, "q3 net profit down": -0.85, "q4 net profit down": -0.85,
-            "profit plunge": -0.85, "profit drop": -0.70, "profit fall": -0.70, "profit sink": -0.80, "profit down": -0.75,
-            "tumble": -0.80, "slips": -0.65, "sinks": -0.80, "miss estimate": -0.75, "misses estimate": -0.75,
-            "fda warning letter": -0.90, "usfda observation": -0.75, "downgrade to sell": -0.80, "target price cut": -0.65,
-            "margin contraction": -0.60, "sebi notice": -0.85, "sebi bar": -0.90, "tax notice": -0.70,
-            "ceo resign": -0.65, "default": -0.95, "loss widen": -0.80, "weak guidance": -0.75, "strike": -0.55,
-        }
+        # 1. Retrieve dynamically calibrated weights from Feedback Engine
+        bullish_weights, bearish_weights = FEEDBACK_ENGINE.get_calibrated_keyword_weights()
+        sym_profile = FEEDBACK_ENGINE.get_symbol_profile(symbol)
 
         score = 0.0
         reasons = []
@@ -380,20 +416,48 @@ Output valid JSON only with keys:
         for phrase, weight in bullish_weights.items():
             if phrase in text:
                 score += weight
-                reasons.append(f"Positive catalyst: '{phrase}' (+{weight})")
+                reasons.append(f"Positive catalyst: '{phrase}' ({weight:+.2f})")
 
         for phrase, weight in bearish_weights.items():
             if phrase in text:
                 score += weight
-                reasons.append(f"Negative catalyst: '{phrase}' ({weight})")
+                reasons.append(f"Negative catalyst: '{phrase}' ({weight:+.2f})")
+
+        # 2. Blend with Global Macro Beta Regime (70% Company Catalyst + 30% Macro Climate)
+        macro_score = macro_regime.macro_score if macro_regime else 0.0
+        if macro_regime:
+            score = round(score * 0.70 + macro_score * 0.30, 3)
+            reasons.append(f"Global Macro [{macro_regime.regime_label}]: {macro_score:+.2f}")
+
+        # 3. Apply Symbol-Level Empirical Feedback Penalty if available
+        if sym_profile and sym_profile.penalty_multiplier != 1.0:
+            original_score = score
+            score = round(score * sym_profile.penalty_multiplier, 3)
+            reasons.append(
+                f"Historical Feedback [{sym_profile.risk_tier}]: Win Rate {sym_profile.win_rate_pct}% "
+                f"({sym_profile.wins}W/{sym_profile.losses}L) -> Sentiment scaled by {sym_profile.penalty_multiplier:.2f}x"
+            )
 
         score = max(-1.0, min(1.0, score))
-        confidence = min(95.0, 50.0 + len(reasons) * 20.0) if reasons else 50.0
+        confidence = min(95.0, 50.0 + len(reasons) * 15.0) if reasons else 50.0
+
+        # Dynamic Threshold Scaling based on Global Macro Climate
+        if macro_score < -0.15:
+            buy_thresh, short_thresh = 0.70, -0.30
+        elif macro_score > 0.15:
+            buy_thresh, short_thresh = 0.45, -0.65
+        else:
+            buy_thresh, short_thresh = 0.50, -0.45
+
+        # 4. Elevated scrutiny for severe trap risk symbols
+        if sym_profile and sym_profile.risk_tier == "SEVERE_TRAP_RISK":
+            buy_thresh = max(buy_thresh, 0.70)
+            reasons.append(f"⚠️ High Trap Risk: Raised BUY threshold to {buy_thresh:.2f}")
 
         action = "AVOID"
-        if score >= CONFIG.high_conviction_buy_threshold and confidence >= CONFIG.min_confidence_pct:
+        if score >= buy_thresh and confidence >= CONFIG.min_confidence_pct:
             action = "BUY"
-        elif score <= CONFIG.high_conviction_short_threshold and confidence >= CONFIG.min_confidence_pct:
+        elif score <= short_thresh and confidence >= CONFIG.min_confidence_pct:
             action = "SHORT"
 
         reasoning_text = (

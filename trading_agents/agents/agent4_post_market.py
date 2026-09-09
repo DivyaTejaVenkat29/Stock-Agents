@@ -100,13 +100,33 @@ class PostMarketEvaluationAgent:
                 news_ev = trade.news_event
                 is_win = (trade.realized_pnl or 0) > 0
 
+                # Import Global Macro context for DPO training synthesis
+                from trading_agents.scrapers.macro_scraper import MACRO_SCRAPER
+                macro_info = MACRO_SCRAPER.get_global_macro_regime()
+
                 if is_win:
                     accurate_predictions += 1
                     outcome_label = "TRUE_POSITIVE_WIN" if trade.side == "BUY" else "TRUE_NEGATIVE_WIN"
                     reward_score = 1.0
+                    chosen_response = (
+                        f"Action: {news_ev.trade_action if news_ev else trade.side} | "
+                        f"Alignment: Successfully captured {trade.realized_pnl_pct or 0.0:+.2f}% return. "
+                        f"Macro Regime [{macro_info.regime_label}] and stock technicals validated entry."
+                    )
+                    alt_act = "SHORT" if (news_ev.trade_action if news_ev else trade.side) == "BUY" else "BUY"
+                    rejected_response = (
+                        f"Action: {alt_act} | Flawed counter-trend execution would suffer adverse price move."
+                    )
                 else:
                     outcome_label = "FALSE_POSITIVE_LOSS" if trade.side == "BUY" else "FALSE_NEGATIVE_LOSS"
                     reward_score = -1.0
+                    chosen_response = (
+                        f"Action: AVOID / SHORT | Lesson: Global Macro [{macro_info.regime_label}, Crude: ${macro_info.crude_oil_price:.1f}/bbl, 10Y: {macro_info.us_10y_yield:.2f}%] "
+                        f"created broad market beta drag. Routine company catalyst was insufficient to overcome market selling. Capital protected."
+                    )
+                    rejected_response = (
+                        f"Action: {news_ev.trade_action if news_ev else trade.side} | Incurred {trade.realized_pnl_pct or 0.0:+.2f}% loss by ignoring macro headwind trap."
+                    )
 
                 if news_ev:
                     feedback_record = FeedbackDataset(
@@ -123,10 +143,13 @@ class PostMarketEvaluationAgent:
                     )
                     db.add(feedback_record)
 
-                    # Prepare JSONL export item
+                    # Prepare JSONL export item with DPO Pairs and Macro Context
                     feedback_items.append({
-                        "instruction": "Analyze pre-market financial news catalyst and determine high-conviction trade action for Indian equities (NSE).",
-                        "input": f"Company: {news_ev.company_name} ({news_ev.symbol}) | Source: {news_ev.source} | Headline: {news_ev.headline}",
+                        "instruction": "Analyze pre-market financial news catalyst against Global Macro Regime and determine optimal trading action for Indian equities (NSE).",
+                        "input": f"Company: {news_ev.company_name} ({news_ev.symbol}) | Headline: '{news_ev.headline}' | Global Macro: {macro_info.regime_label} (Score: {macro_info.macro_score:+.2f}, Crude: ${macro_info.crude_oil_price:.1f}, 10Y: {macro_info.us_10y_yield:.2f}%)",
+                        "prompt": f"Given global macro climate [{macro_info.regime_label}] and company headline '{news_ev.headline}', should we BUY, SHORT, or AVOID {news_ev.symbol}?",
+                        "chosen": chosen_response,
+                        "rejected": rejected_response,
                         "predicted_sentiment": news_ev.sentiment_score,
                         "predicted_action": news_ev.trade_action,
                         "llm_reasoning": news_ev.reasoning,
@@ -186,6 +209,17 @@ class PostMarketEvaluationAgent:
 
             # 5. Export fine-tuning dataset to JSONL
             self._append_to_jsonl(feedback_items)
+
+            # 5b. Continuous Closed-Loop Calibration: Update feedback engine parameters
+            try:
+                from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
+                calib_res = FEEDBACK_ENGINE.calibrate()
+                logger.info(
+                    f"🧠 [Agent 4] Closed-Loop Learning Auto-Calibrated: {calib_res.get('total_samples', 0)} total instances | "
+                    f"Win Rate: {calib_res.get('overall_win_rate', 0)}%"
+                )
+            except Exception as e:
+                logger.warning(f"[Agent 4] Auto-calibration warning: {e}")
 
             # 6. Save daily markdown file
             report_file = REPORTS_DIR / f"daily_report_{eval_date}.md"

@@ -111,6 +111,17 @@ def _register_agent_jobs(scheduler, pipeline: MultiAgentTradingPipeline):
         replace_existing=True,
     )
 
+    # 6. Agent 5: Daily IPO Analyzer & Valuation Audit at 08:00 AM IST (Mon-Fri)
+    scheduler.add_job(
+        pipeline.agent5.run,
+        trigger=CronTrigger(day_of_week="mon-fri", hour=8, minute=0, timezone="Asia/Kolkata"),
+        id="agent5_ipo_analyzer",
+        name="Agent 5: IPO Ingestion & Pre/Post Listing AI Audit (08:00 IST)",
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+
+
 
 def start_background_scheduler() -> BackgroundScheduler:
     """

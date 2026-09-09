@@ -78,7 +78,7 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "indexName": "Nifty Auto",
         "color": "#ec4899",
         "symbols": [
-            "MARUTI.NS", "M&M.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS", "TVSMOTOR.NS",
+            "MARUTI.NS", "M&M.NS", "TMPV.NS", "TMCV.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS", "TVSMOTOR.NS",
             "HEROMOTOCO.NS", "MOTHERSON.NS", "CUMMINSIND.NS", "BOSCHLTD.NS",
             "TIINDIA.NS", "ASHOKLEY.NS", "SCHAEFFLER.NS", "BALKRISIND.NS", "BHARATFORG.NS"
         ],
@@ -182,7 +182,7 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "indexName": "Retail & Consumer",
         "color": "#ec4899",
         "symbols": [
-            "TRENT.NS", "DMART.NS", "ZOMATO.NS", "NYKAA.NS", "ABFRL.NS", "VMART.NS", "SHOPERSTOP.NS", "BATAINDIA.NS", "ADANIENT.NS"
+            "TRENT.NS", "DMART.NS", "ETERNAL.NS", "NYKAA.NS", "ABFRL.NS", "VMART.NS", "SHOPERSTOP.NS", "BATAINDIA.NS", "ADANIENT.NS"
         ],
     },
 }
@@ -203,7 +203,7 @@ COMPANY_NAMES_CACHE: dict[str, str] = {
     "COALINDIA.NS": "Coal India", "IOC.NS": "Indian Oil Corp", "BPCL.NS": "Bharat Petroleum",
     "TATAPOWER.NS": "Tata Power", "ADANIGREEN.NS": "Adani Green Energy", "JSWENERGY.NS": "JSW Energy",
     "SUZLON.NS": "Suzlon Energy", "MARUTI.NS": "Maruti Suzuki", "M&M.NS": "Mahindra & Mahindra",
-    "TMCV.NS": "Tata Motors", "BAJAJ-AUTO.NS": "Bajaj Auto", "EICHERMOT.NS": "Eicher Motors",
+    "TMPV.NS": "Tata Motors PV", "TMCV.NS": "Tata Motors CV", "BAJAJ-AUTO.NS": "Bajaj Auto", "EICHERMOT.NS": "Eicher Motors",
     "TVSMOTOR.NS": "TVS Motor", "HEROMOTOCO.NS": "Hero MotoCorp", "MOTHERSON.NS": "Samvardhana Motherson",
     "BOSCHLTD.NS": "Bosch", "ASHOKLEY.NS": "Ashok Leyland", "SUNPHARMA.NS": "Sun Pharma",
     "CIPLA.NS": "Cipla", "DIVISLAB.NS": "Divi's Laboratories", "ZYDUSLIFE.NS": "Zydus Lifesciences",
@@ -226,7 +226,7 @@ COMPANY_NAMES_CACHE: dict[str, str] = {
     "IRCTC.NS": "IRCTC (Railways)", "RVNL.NS": "Rail Vikas Nigam (RVNL)", "IRFC.NS": "Indian Railway Finance (IRFC)",
     "IRCON.NS": "Ircon International", "RAILTEL.NS": "RailTel Corp", "TITAGARH.NS": "Titagarh Rail Systems",
     "JWL.NS": "Jupiter Wagons", "BHEL.NS": "BHEL", "BEL.NS": "Bharat Electronics (BEL)",
-    "TRENT.NS": "Trent (Westside/Zudio)", "DMART.NS": "Avenue Supermarts (DMart)", "ZOMATO.NS": "Zomato / Blinkit",
+    "TRENT.NS": "Trent (Westside/Zudio)", "DMART.NS": "Avenue Supermarts (DMart)", "ETERNAL.NS": "Eternal (Zomato / Blinkit)",
     "NYKAA.NS": "Nykaa (FSN E-Commerce)", "ABFRL.NS": "Aditya Birla Fashion & Retail", "VMART.NS": "V-Mart Retail",
     "SHOPERSTOP.NS": "Shoppers Stop", "BATAINDIA.NS": "Bata India", "ADANIENT.NS": "Adani Enterprises",
     "INDHOTEL.NS": "Indian Hotels (Taj)", "DIXON.NS": "Dixon Tech", "BHARTIARTL.NS": "Bharti Airtel",

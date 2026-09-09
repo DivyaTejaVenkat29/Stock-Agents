@@ -88,10 +88,15 @@ class Trade(Base):
 
     # Position & Execution
     quantity = Column(Integer, nullable=False)
+    initial_quantity = Column(Integer, nullable=True)
     allocated_capital = Column(Float, nullable=False)
     planned_entry = Column(Float, nullable=False)
     executed_entry = Column(Float, nullable=True)
     entry_time = Column(DateTime, nullable=True)
+
+    # Staggered 50/50 Profit Booking & Break-Even Ratchet
+    tp1_hit = Column(Boolean, default=False)
+    partial_realized_pnl = Column(Float, default=0.0)
 
     # Risk Management (2:1 R:R)
     stop_loss = Column(Float, nullable=False)
@@ -179,3 +184,68 @@ class FeedbackDataset(Base):
     reward_score = Column(Float, nullable=False)  # -1.0 to +1.0 scalar reward
     
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class IPOCandidate(Base):
+    """Upcoming and recently listed Indian IPO analysis by Agent 5."""
+    __tablename__ = "ipo_candidates"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    company_name = Column(String(128), nullable=False, index=True)
+    symbol = Column(String(32), nullable=True, index=True)
+    sector = Column(String(64), nullable=True)
+    category = Column(String(32), default="MID_CAP", index=True)  # LARGE_CAP, MID_CAP, SMALL_CAP, SME
+    status = Column(String(32), default="UPCOMING", index=True)  # UPCOMING, OPEN, CLOSED, LISTED
+
+    # Issue Details
+    issue_price_min = Column(Float, nullable=True)
+    issue_price_max = Column(Float, nullable=True)
+    lot_size = Column(Integer, nullable=True)
+    issue_size_cr = Column(Float, nullable=True)
+    fresh_issue_cr = Column(Float, nullable=True)
+    ofs_size_cr = Column(Float, nullable=True)
+
+    # Grey Market Premium & Subscription Demand
+    gmp_amount = Column(Float, default=0.0)
+    gmp_percentage = Column(Float, default=0.0)
+    qib_subscription = Column(Float, default=0.0)
+    nii_subscription = Column(Float, default=0.0)
+    rii_subscription = Column(Float, default=0.0)
+    total_subscription = Column(Float, default=0.0)
+
+    # Valuation & Financial Benchmarks
+    pe_ratio = Column(Float, nullable=True)
+    industry_pe = Column(Float, nullable=True)
+    revenue_growth_pct = Column(Float, nullable=True)
+    profit_margin_pct = Column(Float, nullable=True)
+    ronw_pct = Column(Float, nullable=True)
+    pat_cr = Column(Float, nullable=True)
+    
+    # 3-Year Historical Track Record & Balance Sheet Solvency
+    historical_financials_json = Column(Text, nullable=True)  # Stores FY22, FY23, FY24 Revenue, PAT, EBITDA in JSON
+    roce_pct = Column(Float, nullable=True)                  # Return on Capital Employed (%)
+    debt_to_equity = Column(Float, nullable=True)            # Debt-to-Equity Ratio
+    promoter_holding_pre_pct = Column(Float, nullable=True)  # Pre-IPO Promoter Shareholding %
+    promoter_holding_post_pct = Column(Float, nullable=True) # Post-IPO Promoter Shareholding %
+
+    # Agent 5 AI Decision Outputs
+    apply_recommendation = Column(String(64), default="AVOID")
+    # Options: APPLY_HIGH_CONVICTION, APPLY_FOR_LISTING_GAINS, APPLY_LONG_TERM, AVOID
+    post_ipo_buy_recommendation = Column(String(64), default="AVOID_LONG_TERM")
+    # Options: STRONG_BUY_POST_LISTING, BUY_ON_DIPS, ACCUMULATE, AVOID_LONG_TERM
+    expected_listing_gain_pct = Column(Float, default=0.0)
+    conviction_score = Column(Float, default=0.5)
+
+    # Detailed AI Rationale & Factors
+    strengths_json = Column(Text, nullable=True)  # Pros array in JSON
+    risks_json = Column(Text, nullable=True)      # Cons array in JSON
+    llm_summary = Column(Text, nullable=True)      # Deep AI quantitative breakdown
+
+    # Timings
+    open_date = Column(String(32), nullable=True)
+    close_date = Column(String(32), nullable=True)
+    listing_date = Column(String(32), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+

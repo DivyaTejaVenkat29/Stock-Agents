@@ -25,6 +25,12 @@
   --status-neutral: #94a3b8;
   --card: #0f172a;
   --input: #1e293b;
+
+  /* IPO Verdict & Analysis Accents */
+  --verdict-subscribe: #10b981;
+  --verdict-caution: #f59e0b;
+  --verdict-listing: #f97316;
+  --verdict-avoid: #f43f5e;
 }
 
 @theme inline {

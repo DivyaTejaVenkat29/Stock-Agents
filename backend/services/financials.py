@@ -458,8 +458,9 @@ INDIAN_PEERS: dict[str, list[str]] = {
     "BHARTIARTL.NS": ["TATACOMM.NS", "INDUSTOWER.NS", "IDEA.NS"],
 
     # Automotive
-    "TMCV.NS": ["M&M.NS", "MARUTI.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS"],
-    "MARUTI.NS": ["TMCV.NS", "M&M.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS"],
+    "TMPV.NS": ["MARUTI.NS", "M&M.NS", "TMCV.NS", "BAJAJ-AUTO.NS"],
+    "TMCV.NS": ["ASHOKLEY.NS", "M&M.NS", "TMPV.NS", "EICHERMOT.NS"],
+    "MARUTI.NS": ["TMPV.NS", "M&M.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS"],
 }
 
 

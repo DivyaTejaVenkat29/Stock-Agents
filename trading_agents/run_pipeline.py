@@ -35,13 +35,14 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=["pre-market", "monitor", "post-market", "full-sim", "daemon", "status"],
+        choices=["pre-market", "monitor", "post-market", "ipo", "full-sim", "daemon", "status"],
         default="full-sim",
         help="""Execution Mode:
 - pre-market  : Run Agent 1 (News Sentiment) & Agent 2 (Order Sizing & Logging)
 - monitor     : Run Agent 3 (Real-Time Live Price Monitoring & SL/TP Exits)
 - post-market : Run Agent 4 (Performance P&L & LLM Fine-Tuning Compiler)
-- full-sim    : Run complete full-day end-to-end simulation across all 4 agents (Default)
+- ipo         : Run Agent 5 (IPO Ingestion, Valuation & Pre/Post Listing Audit)
+- full-sim    : Run complete full-day end-to-end simulation across all agents (Default)
 - daemon      : Launch APScheduler background runner for daily IST automation
 - status      : Check live scheduler status, next run times, and MySQL records
 """,
@@ -96,6 +97,13 @@ def main():
         res = pipeline.run_post_market_workflow()
         print(f"\n✅ Post-market evaluation complete.")
         print(f"   Win Rate: {res.get('win_rate_pct', 0)}% | Total P&L: ₹{res.get('net_pnl', 0):,.2f}")
+
+    elif args.mode == "ipo":
+        res = pipeline.run_ipo_analysis_workflow()
+        print(f"\n✅ IPO Analyzer workflow complete. Evaluated {res['evaluated_ipo_count']} IPO candidates.")
+        for item in res["ipos"]:
+            print(f"   • {item['company_name']:<30} | Status: {item['status']:<8} | Apply: {item['apply_recommendation']:<24} | Post-Listing: {item['post_ipo_buy_recommendation']:<22} | GMP: +{item['gmp_percentage']}%")
+
 
     elif args.mode == "status":
         from sqlalchemy import text

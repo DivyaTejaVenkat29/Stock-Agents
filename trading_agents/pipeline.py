@@ -15,6 +15,7 @@ from trading_agents.agents.agent1_news_sentiment import PreMarketSentimentAgent
 from trading_agents.agents.agent2_order_execution import VirtualOrderExecutionAgent
 from trading_agents.agents.agent3_market_monitor import RealTimeMarketMonitorAgent
 from trading_agents.agents.agent4_post_market import PostMarketEvaluationAgent
+from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
 from trading_agents.database import init_db
 
 logger = logging.getLogger("trading_agents.pipeline")
@@ -22,8 +23,8 @@ logger = logging.getLogger("trading_agents.pipeline")
 
 class MultiAgentTradingPipeline:
     """
-    Central Controller for the 4 Autonomous Trading Agents (100% Real-Time Data).
-    Executes live news ingestion, real-time order sizing, live tick monitoring & post-market evaluation.
+    Central Controller for the 5 Autonomous Trading & IPO Analysis Agents (100% Real-Time Data).
+    Executes live news ingestion, real-time order sizing, live tick monitoring, IPO valuation audits, & post-market evaluation.
     """
 
     def __init__(self):
@@ -32,6 +33,8 @@ class MultiAgentTradingPipeline:
         self.agent2 = VirtualOrderExecutionAgent()
         self.agent3 = RealTimeMarketMonitorAgent()
         self.agent4 = PostMarketEvaluationAgent()
+        self.agent5 = IPOAnalyzerAgent()
+
 
     def run_pre_market_workflow(self, custom_news: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
         """
@@ -81,6 +84,33 @@ class MultiAgentTradingPipeline:
 
         eval_result = self.agent4.run(target_date=target_date)
         return eval_result
+
+    def run_ipo_analysis_workflow(self, custom_ipos: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+        """
+        Execute Agent 5 IPO Analyzer Phase:
+        Audit upcoming & listed Indian IPOs, evaluate fundamental stats & GMP, output Apply vs Avoid decisions.
+        """
+        print("\n" + "=" * 70)
+        print("🎯  AGENT 5: AUTONOMOUS IPO ANALYZER & PRE/POST-LISTING INVESTMENT ENGINE")
+        print("=" * 70)
+
+        records = self.agent5.run(custom_ipos=custom_ipos)
+        return {
+            "evaluated_ipo_count": len(records),
+            "ipos": [
+                {
+                    "company_name": r.company_name,
+                    "symbol": r.symbol,
+                    "status": r.status,
+                    "apply_recommendation": r.apply_recommendation,
+                    "post_ipo_buy_recommendation": r.post_ipo_buy_recommendation,
+                    "gmp_percentage": r.gmp_percentage,
+                    "expected_listing_gain_pct": r.expected_listing_gain_pct,
+                }
+                for r in records
+            ]
+        }
+
 
     def run_full_day_simulation(self, custom_news: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
         """

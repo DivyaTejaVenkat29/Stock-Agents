@@ -4,10 +4,10 @@
 ---
 
 ## 🏆 Daily Executive Summary
-- **Net Realized P&L:** 🔴 ₹400.11 (-0.04%)
+- **Net Realized P&L:** 🔴 ₹65.76 (-0.01%)
 - **Win Rate:** **63.6%** (7 Wins / 4 Losses out of 11 closed)
-- **Profit Factor:** **0.75** (Gross Profit: ₹1,208.76 / Gross Loss: ₹1,608.87)
-- **Max Intraday Drawdown:** **0.08%**
+- **Profit Factor:** **0.95** (Gross Profit: ₹1,208.76 / Gross Loss: ₹1,274.52)
+- **Max Intraday Drawdown:** **0.05%**
 - **LLM Catalyst Accuracy:** **63.6%**
 
 ---
@@ -23,7 +23,7 @@
 | `KOTAKBANK.NS` | **BUY** | Market wrap:  Eternal Kotak Bank, HCL Tech, InterGlobe ... | `21-Aug-2026 09:35 AM IST` | **+₹296.36** (+0.60%) | 🟢 PROFITABLE |
 | `ADANIPORTS.NS` | **SHORT** | Tata Steel, Adani Ports among top 10 stocks downgraded ... | `21-Aug-2026 01:45 PM IST` | **+₹136.30** (+0.28%) | 🟢 PROFITABLE |
 | `AXISBANK.NS` | **SHORT** | Axis Bank Share Price Live Updates: Axis Bank's stock s... | `21-Aug-2026 09:45 AM IST` | **+₹206.70** (+0.42%) | 🟢 PROFITABLE |
-| `TMCV.NS` | **BUY** | India's Tata Motors PV to raise car prices from Septemb... | `21-Aug-2026 09:35 AM IST` | **-₹752.85** (-1.50%) | 🔴 FALSE BREAKOUT |
+| `TMPV.NS` | **BUY** | India's Tata Motors PV to raise car prices from Septemb... | `21-Aug-2026 09:35 AM IST` | **-₹418.50** (-0.84%) | 🔴 FALSE BREAKOUT |
 | `BHARTIARTL.NS` | **BUY** | Bharti Airtel Share Price Live Updates: Bharti Airtel S... | `21-Aug-2026 09:45 AM IST` | **-₹65.00** (-0.13%) | 🔴 FALSE BREAKOUT |
 | `ICICIBANK.NS` | **BUY** | Goldman Sachs starts coverage on 14 banks with up to 37... | `21-Aug-2026 11:40 AM IST` | **+₹112.00** (+0.23%) | 🟢 PROFITABLE |
 
@@ -95,13 +95,13 @@
 - **🏁 Order Closed At (Exit):** `21-Aug-2026 03:15 PM IST` @ **₹1245.30** *(Duration: 329m)*
 - **💰 Realized Outcome:** **+₹206.70 (+0.42%)**
 
-### 9. TMCV.NS — BUY (🔴 FALSE BREAKOUT)
+### 9. TMPV.NS — BUY (🔴 FALSE BREAKOUT)
 - **📰 Trigger News Catalyst:** "India's Tata Motors PV to raise car prices from September" *(Source: Yahoo Finance (TMCV.NS))*
 - **🤖 Why Agent 1 Selected This Stock:** The announced price increase signals confidence in demand and should boost margins, while the modest hike is unlikely to sharply curb sales, leading to a slightly bullish outlook.
 - **📊 LLM Sentiment Score:** `+0.48` | **Confidence:** `70%`
-- **⏱️ Order Executed At (Entry):** `21-Aug-2026 09:35 AM IST` @ **₹478.30**
-- **🏁 Order Closed At (Exit):** `21-Aug-2026 11:35 AM IST` @ **₹471.13** *(Duration: 119m)*
-- **💰 Realized Outcome:** **-₹752.85 (-1.50%)**
+- **⏱️ Order Executed At (Entry):** `21-Aug-2026 09:35 AM IST` @ **₹320.60**
+- **🏁 Order Closed At (Exit):** `21-Aug-2026 03:15 PM IST` @ **₹317.90** *(Duration: 119m)*
+- **💰 Realized Outcome:** **-₹418.50 (-0.84%)**
 
 ### 10. BHARTIARTL.NS — BUY (🔴 FALSE BREAKOUT)
 - **📰 Trigger News Catalyst:** "Bharti Airtel Share Price Live Updates: Bharti Airtel Shows Strong Technical Performance" *(Source: Economic Times Stocks & Markets)*

@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional
 import yfinance as yf
 import requests
@@ -82,6 +82,9 @@ class RealTimeMarketMonitorAgent:
                     trade.status = TradeStatus.FILLED.value
                     trade.executed_entry = fill_price
                     trade.entry_time = now
+                    trade.initial_quantity = trade.quantity
+                    trade.tp1_hit = False
+                    trade.partial_realized_pnl = 0.0
 
                     # Re-anchor exact 1.5% SL and 3.0% TP from executed 09:15 open fill
                     sl_pct = self.config.stop_loss_pct / 100.0
@@ -98,7 +101,7 @@ class RealTimeMarketMonitorAgent:
                     trade.highest_price_seen = max(fill_price, high)
                     trade.lowest_price_seen = min(fill_price, low)
                     trade.decision_action = "HOLD_FOR_NEXT"
-                    trade.decision_rationale = f"09:15 AM Market Open Bell fill @ ₹{fill_price:.2f}. SL: ₹{trade.stop_loss:.2f} | TP: ₹{trade.take_profit:.2f}. Initializing active monitoring."
+                    trade.decision_rationale = f"09:15 AM Market Open Bell fill @ ₹{fill_price:.2f}. SL: ₹{trade.stop_loss:.2f} | TP: ₹{trade.take_profit:.2f}. Strategy 1 (50/50 Scale-Out) Active."
                     trade.decision_confidence_pct = 75.0
                     trade.decision_updated_at = now
                     logger.info(f"🚀 [09:15 AM MARKET OPEN EXECUTION] {trade.side} {trade.quantity}x {trade.symbol} filled @ ₹{fill_price:.2f} | SL: ₹{trade.stop_loss:.2f} | TP: ₹{trade.take_profit:.2f}")
@@ -114,6 +117,7 @@ class RealTimeMarketMonitorAgent:
                 # 2. Dynamic Hold vs Sell-Off Evaluation on Open/Carried Position
                 elif trade.status in [TradeStatus.FILLED.value, TradeStatus.HOLDING_FOR_NEXT.value]:
                     entry = trade.executed_entry or trade.planned_entry
+                    is_buy = trade.side == TradeSide.BUY.value
 
                     # Track peak extremes
                     if high > (trade.highest_price_seen or entry):
@@ -121,7 +125,7 @@ class RealTimeMarketMonitorAgent:
                     if low < (trade.lowest_price_seen or entry):
                         trade.lowest_price_seen = low
 
-                    # Run Hold vs Sell-Off Intelligence Decision Engine
+                    # Run Hold vs Sell-Off Intelligence Decision Engine (Strategy 1 Enabled)
                     decision = self.evaluate_hold_or_sell_off(
                         trade=trade,
                         current_price=price,
@@ -131,54 +135,83 @@ class RealTimeMarketMonitorAgent:
                         is_near_close=is_near_close,
                     )
 
-                    trade.decision_action = decision["action"]
-                    trade.decision_rationale = decision["rationale"]
-                    trade.decision_confidence_pct = decision["confidence_pct"]
-                    trade.decision_updated_at = now
-
-                    # Update trailing stop if recommended
-                    if decision.get("updated_trailing_sl"):
-                        trade.trailing_stop = decision["updated_trailing_sl"]
-
-                    # Execute SELL OFF
-                    if decision["action"] == "SELL_OFF":
-                        trade.status = decision.get("exit_status", TradeStatus.SOLD_OFF.value)
-                        
-                        # Set realistic exit price based on trigger
-                        if trade.status == TradeStatus.TARGET_HIT.value:
-                            trade.exit_price = trade.take_profit
-                        elif trade.status == TradeStatus.STOP_LOSS_HIT.value:
-                            trade.exit_price = trade.stop_loss
-                        elif trade.status == TradeStatus.TRAILING_STOP_HIT.value and trade.trailing_stop:
-                            trade.exit_price = trade.trailing_stop
-                        else:
-                            trade.exit_price = price
-
-                        trade.exit_time = now
-                        trade.exit_reason = decision["rationale"]
-                        trigger_hit = decision.get("trigger_hit", "SELL_OFF")
-                        self._calculate_realized_pnl(trade)
-                        logger.info(
-                            f"🔴 [AGENT 3 DECISION: SELL OFF] {trade.symbol} exited @ ₹{trade.exit_price:.2f} | "
-                            f"P&L: ₹{trade.realized_pnl:+.2f} ({trade.realized_pnl_pct:+.2f}%) | Reason: {decision['rationale']}"
+                    # 🌟 Handle Strategy 1: Staggered 50% TP1 Scale-Out
+                    if decision["action"] == "PARTIAL_TP1_BOOK":
+                        partial_shares = max(1, trade.quantity // 2)
+                        partial_pnl = round(
+                            partial_shares * (price - entry) if is_buy else partial_shares * (entry - price), 2
                         )
-                    # Execute HOLD FOR NEXT
+                        trade.partial_realized_pnl = (trade.partial_realized_pnl or 0.0) + partial_pnl
+                        trade.quantity = max(1, trade.quantity - partial_shares)
+                        trade.tp1_hit = True
+
+                        # Ratchet Stop-Loss to Break-Even (+0.1% fee buffer) -> Trade is now 100% Risk-Free!
+                        trade.stop_loss = round(entry * 1.001, 2) if is_buy else round(entry * 0.999, 2)
+                        trade.trailing_stop = trade.stop_loss
+
+                        trade.decision_action = "HOLD_FOR_NEXT"
+                        trade.decision_rationale = (
+                            f"🟢 [STRATEGY 1: 50% TP1 BOOKED] Hit +1.50% @ ₹{price:.2f}. "
+                            f"Banked +₹{partial_pnl:.2f} on {partial_shares} shares. SL ratcheted to Break-Even (₹{trade.stop_loss:.2f}). "
+                            f"Risk-free runner on remaining {trade.quantity} shares targeting +3.0%."
+                        )
+                        trade.decision_confidence_pct = 95.0
+                        trade.decision_updated_at = now
+                        trigger_hit = "TP1_50PCT_BOOKED"
+                        logger.info(
+                            f"🎯 [STRATEGY 1: TP1 BOOKED] {trade.symbol} booked 50% (+₹{partial_pnl:.2f}) | "
+                            f"Remaining {trade.quantity}x SL ratcheted to Break-Even (₹{trade.stop_loss:.2f})"
+                        )
+
                     else:
-                        trade.status = TradeStatus.HOLDING_FOR_NEXT.value
-                        logger.info(
-                            f"🟢 [AGENT 3 DECISION: HOLD FOR NEXT] {trade.symbol} @ ₹{price:.2f} (Entry: ₹{entry:.2f}, Unrealized: {((price-entry)/entry*100):+.2f}%) | "
-                            f"Reason: {decision['rationale']}"
-                        )
+                        trade.decision_action = decision["action"]
+                        trade.decision_rationale = decision["rationale"]
+                        trade.decision_confidence_pct = decision["confidence_pct"]
+                        trade.decision_updated_at = now
+
+                        # Update trailing stop if recommended
+                        if decision.get("updated_trailing_sl"):
+                            trade.trailing_stop = decision["updated_trailing_sl"]
+
+                        # Execute SELL OFF
+                        if decision["action"] == "SELL_OFF":
+                            trade.status = decision.get("exit_status", TradeStatus.SOLD_OFF.value)
+                            
+                            # Set realistic exit price based on trigger
+                            if trade.status == TradeStatus.TARGET_HIT.value:
+                                trade.exit_price = trade.take_profit
+                            elif trade.status == TradeStatus.STOP_LOSS_HIT.value:
+                                trade.exit_price = trade.stop_loss
+                            elif trade.status == TradeStatus.TRAILING_STOP_HIT.value and trade.trailing_stop:
+                                trade.exit_price = trade.trailing_stop
+                            else:
+                                trade.exit_price = price
+
+                            trade.exit_time = now
+                            trade.exit_reason = decision["rationale"]
+                            trigger_hit = decision.get("trigger_hit", "SELL_OFF")
+                            self._calculate_realized_pnl(trade)
+                            logger.info(
+                                f"🔴 [AGENT 3 DECISION: SELL OFF] {trade.symbol} exited @ ₹{trade.exit_price:.2f} | "
+                                f"P&L: ₹{trade.realized_pnl:+.2f} ({trade.realized_pnl_pct:+.2f}%) | Reason: {decision['rationale']}"
+                            )
+                        # Execute HOLD FOR NEXT
+                        else:
+                            trade.status = TradeStatus.HOLDING_FOR_NEXT.value
+                            logger.info(
+                                f"🟢 [AGENT 3 DECISION: HOLD FOR NEXT] {trade.symbol} @ ₹{price:.2f} (Entry: ₹{entry:.2f}, Unrealized: {((price-entry)/entry*100):+.2f}%) | "
+                                f"Reason: {decision['rationale']}"
+                            )
 
                     updates_summary.append({
                         "trade_ref": trade.trade_ref,
                         "symbol": trade.symbol,
                         "action": trade.status,
                         "price": price,
-                        "decision": decision["action"],
-                        "confidence_pct": decision["confidence_pct"],
-                        "rationale": decision["rationale"],
-                        "pnl": trade.realized_pnl if trade.status != TradeStatus.HOLDING_FOR_NEXT.value else 0.0,
+                        "decision": trade.decision_action,
+                        "confidence_pct": trade.decision_confidence_pct,
+                        "rationale": trade.decision_rationale,
+                        "pnl": trade.realized_pnl if trade.status not in [TradeStatus.HOLDING_FOR_NEXT.value, TradeStatus.FILLED.value] else (trade.partial_realized_pnl or 0.0),
                     })
 
                 # Log tick with trigger event
@@ -229,21 +262,33 @@ class RealTimeMarketMonitorAgent:
                 "exit_status": TradeStatus.STOP_LOSS_HIT.value,
                 "trigger_hit": "STOP_LOSS",
                 "confidence_pct": 95.0,
-                "rationale": f"Hard 1.5% stop-loss breached at ₹{current_price:.2f} (SL: ₹{trade.stop_loss:.2f}, loss: {unrealized_pnl_pct:.2f}%). Immediate risk management sell-off.",
+                "rationale": f"Hard stop-loss breached at ₹{current_price:.2f} (SL: ₹{trade.stop_loss:.2f}, loss: {unrealized_pnl_pct:.2f}%). Immediate risk management sell-off.",
             }
 
         # -------------------------------------------------------------
-        # Condition 2: Take-Profit Hit (>= +3.0%) -> Dynamic Evaluate: Let Runner Run vs Sell Off
+        # 🌟 Condition 1.5: STRATEGY 1 - TP1 (+1.50% Staggered 50% Scale-Out + Break-Even Ratchet)
         # -------------------------------------------------------------
-        if (is_buy and current_price >= trade.take_profit) or (not is_buy and current_price <= trade.take_profit):
-            # If closing in top 15% of day range with heavy momentum -> HOLD FOR NEXT with tight trailing stop
+        if not getattr(trade, "tp1_hit", False) and unrealized_pnl_pct >= 1.50 and trade.quantity > 1:
+            return {
+                "action": "PARTIAL_TP1_BOOK",
+                "trigger_hit": "TP1_50PCT_BOOKED",
+                "confidence_pct": 95.0,
+                "rationale": f"🎯 TP1 (+1.50%) Achieved @ ₹{current_price:.2f} (+{unrealized_pnl_pct:.2f}%). Booking 50% profit immediately and ratcheting SL to Break-Even for a 100% Risk-Free Runner!",
+            }
+
+        # -------------------------------------------------------------
+        # Condition 2: Take-Profit Hit (>= +3.0% or within 0.05% buffer) -> Dynamic Evaluate: Let Runner Run vs Sell Off
+        # -------------------------------------------------------------
+        is_tp_breached = (is_buy and current_price >= trade.take_profit * 0.9995) or (not is_buy and current_price <= trade.take_profit * 1.0005)
+        if is_tp_breached:
+            # If closing in top 15% of day range (BUY) or bottom 15% (SHORT) with heavy momentum -> HOLD FOR NEXT with tight trailing stop
             if (is_buy and position_in_range >= 0.80) or (not is_buy and position_in_range <= 0.20):
                 lock_trail = round(current_price * 0.985 if is_buy else current_price * 1.015, 2)
                 return {
                     "action": "HOLD_FOR_NEXT",
                     "confidence_pct": 88.0,
                     "updated_trailing_sl": lock_trail,
-                    "rationale": f"Target profit exceeded (+{unrealized_pnl_pct:.2f}%) with institutional breakout near day's extreme (₹{day_high:.2f}). Locked trailing SL at ₹{lock_trail:.2f}. Holding for multi-day swing continuation.",
+                    "rationale": f"Target profit exceeded (+{unrealized_pnl_pct:.2f}%) with institutional breakout near day's extreme (₹{day_high if is_buy else day_low:.2f}). Locked trailing SL at ₹{lock_trail:.2f}. Holding for multi-day swing continuation.",
                 }
             else:
                 return {
@@ -251,7 +296,7 @@ class RealTimeMarketMonitorAgent:
                     "exit_status": TradeStatus.TARGET_HIT.value,
                     "trigger_hit": "TARGET_PROFIT",
                     "confidence_pct": 90.0,
-                    "rationale": f"Take-profit target 2:1 R:R achieved at ₹{current_price:.2f} (+{unrealized_pnl_pct:.2f}% profit). Momentum stalling near resistance; selling off to secure realized gain.",
+                    "rationale": f"Take-profit target 2:1 R:R achieved at ₹{current_price:.2f} (+{unrealized_pnl_pct:.2f}% profit). Momentum stalling near resistance/support; selling off to secure realized gain.",
                 }
 
         # -------------------------------------------------------------
@@ -273,14 +318,16 @@ class RealTimeMarketMonitorAgent:
         if is_near_close:
             # Criteria for HOLD FOR NEXT (BTST / Multi-Day Carry):
             # 1. In profit >= +1.0%
-            # 2. Strong price action (closing in upper half of daily range)
-            if unrealized_pnl_pct >= 1.0 and position_in_range >= 0.60:
+            # 2. Strong price action (BUY: closing in upper half >= 0.60; SHORT: closing in lower half <= 0.40)
+            is_strong_close = (position_in_range >= 0.60) if is_buy else (position_in_range <= 0.40)
+            if unrealized_pnl_pct >= 1.0 and is_strong_close:
                 lock_trail = round(entry * 1.002, 2) if is_buy else round(entry * 0.998, 2)
+                pos_desc = "near daily highs" if is_buy else "near daily lows"
                 return {
                     "action": "HOLD_FOR_NEXT",
                     "confidence_pct": 82.0,
                     "updated_trailing_sl": lock_trail,
-                    "rationale": f"Strong intraday close (+{unrealized_pnl_pct:.2f}%), trading near highs (range pos: {position_in_range*100:.0f}%). Trailing SL raised to breakeven (₹{lock_trail:.2f}). Holding for next session (BTST).",
+                    "rationale": f"Strong intraday close (+{unrealized_pnl_pct:.2f}%), trading {pos_desc} (range pos: {position_in_range*100:.0f}%). Trailing SL raised to breakeven (₹{lock_trail:.2f}). Holding for next session (BTST).",
                 }
             else:
                 return {
@@ -301,12 +348,23 @@ class RealTimeMarketMonitorAgent:
             new_trail = round((trade.highest_price_seen or current_price) * (1.0 - trail_dist), 2)
             if updated_sl is None or new_trail > updated_sl:
                 updated_sl = new_trail
+        elif not is_buy and unrealized_pnl_pct >= self.config.trailing_stop_trigger_pct:
+            new_trail = round((trade.lowest_price_seen or current_price) * (1.0 + trail_dist), 2)
+            if updated_sl is None or new_trail < updated_sl:
+                updated_sl = new_trail
+
+        if is_buy:
+            channel_note = f"Price maintaining channel above entry ₹{entry:.2f}" if current_price >= entry else f"Price consolidating within tolerance buffer near entry ₹{entry:.2f}"
+        else:
+            channel_note = f"Price maintaining channel below entry ₹{entry:.2f}" if current_price <= entry else f"Price consolidating within tolerance buffer near entry ₹{entry:.2f}"
+
+        health_desc = "Position in profit" if unrealized_pnl_pct > 0 else "Position within risk tolerance"
 
         return {
             "action": "HOLD_FOR_NEXT",
             "confidence_pct": 78.0,
             "updated_trailing_sl": updated_sl,
-            "rationale": f"Position healthy (unrealized: {unrealized_pnl_pct:+.2f}%). Price maintaining channel above entry ₹{entry:.2f}. Trailing SL set to ₹{updated_sl or trade.stop_loss:.2f}. Holding position.",
+            "rationale": f"{health_desc} (unrealized: {unrealized_pnl_pct:+.2f}%). {channel_note}. Trailing SL set to ₹{updated_sl or trade.stop_loss:.2f}. Holding position.",
         }
 
     def _fetch_bulk_live_ticks(self, symbols: list[str]) -> dict[str, dict[str, Any]]:
@@ -384,19 +442,20 @@ class RealTimeMarketMonitorAgent:
         return result
 
     def _calculate_realized_pnl(self, trade: Trade):
-        """Calculate realized P&L in INR and % upon trade exit."""
+        """Calculate realized P&L in INR and % upon trade exit (incorporating Strategy 1 partial profit)."""
         entry = trade.executed_entry or trade.planned_entry
         exit_price = trade.exit_price or entry
 
         if trade.side == TradeSide.BUY.value:
-            pnl = (exit_price - entry) * trade.quantity
+            remaining_pnl = (exit_price - entry) * trade.quantity
         else:
-            pnl = (entry - exit_price) * trade.quantity
+            remaining_pnl = (entry - exit_price) * trade.quantity
 
-        pnl_pct = ((exit_price - entry) / entry * 100.0) if trade.side == TradeSide.BUY.value else ((entry - exit_price) / entry * 100.0)
+        total_realized_pnl = round((trade.partial_realized_pnl or 0.0) + remaining_pnl, 2)
+        total_pnl_pct = round((total_realized_pnl / trade.allocated_capital) * 100.0, 2) if trade.allocated_capital else 0.0
 
-        trade.realized_pnl = round(pnl, 2)
-        trade.realized_pnl_pct = round(pnl_pct, 2)
+        trade.realized_pnl = total_realized_pnl
+        trade.realized_pnl_pct = total_pnl_pct
 
         if trade.entry_time and trade.exit_time:
             delta = trade.exit_time - trade.entry_time

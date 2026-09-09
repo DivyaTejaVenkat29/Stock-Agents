@@ -21,6 +21,7 @@ import {
   LineChart,
   PanelLeftClose,
   PanelLeftOpen,
+  Rocket,
   Sparkles,
   Target,
   TrendingUp,
@@ -83,16 +84,44 @@ const NAV_ITEMS: NavItem[] = [
     badgeColor: "bg-cyan-500/15 text-cyan-400 border-cyan-500/30",
     description: "Multi-agent autonomous paper-trading, ticks & fine-tuning",
   },
+  {
+    href: "/ipo-analyzer",
+    label: "Mainboard IPO Analyzer",
+    shortLabel: "IPOs",
+    icon: Rocket,
+    badge: "NSE/BSE",
+    badgeColor: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+    description: "AI-powered Mainboard IPO research — scoring, valuation & listing analysis",
+  },
+  {
+    href: "/console",
+    label: "Zerodha Console",
+    shortLabel: "Console",
+    icon: BarChart3,
+    badge: "P&L",
+    badgeColor: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    description: "Zerodha-style daily P&L heatmap calendar, tradebook & charges ledger",
+  },
 ];
 
-const WATCHLIST_STOCKS = [
-  { symbol: "RELIANCE.NS", name: "Reliance Ind", price: "₹2,980.50", change: "+1.2%" },
-  { symbol: "HDFCBANK.NS", name: "HDFC Bank", price: "₹1,640.20", change: "+0.8%" },
-  { symbol: "TCS.NS", name: "TCS", price: "₹4,120.00", change: "-0.4%" },
-  { symbol: "INFY.NS", name: "Infosys", price: "₹1,850.10", change: "+2.1%" },
-  { symbol: "TMCV.NS", name: "Tata Motors", price: "₹1,015.40", change: "+1.9%" },
-  { symbol: "TITAN.NS", name: "Titan Co", price: "₹3,460.00", change: "+0.6%" },
-  { symbol: "BAJFINANCE.NS", name: "Bajaj Finance", price: "₹6,890.00", change: "-1.1%" },
+
+export interface QuickTicker {
+  symbol: string;
+  name: string;
+  price: string;
+  change: string;
+  changeNum?: number;
+}
+
+const DEFAULT_WATCHLIST_STOCKS: QuickTicker[] = [
+  { symbol: "RELIANCE.NS", name: "Reliance Ind", price: "₹1,302.50", change: "-0.81%" },
+  { symbol: "HDFCBANK.NS", name: "HDFC Bank", price: "₹706.65", change: "+0.83%" },
+  { symbol: "ICICIBANK.NS", name: "ICICI Bank", price: "₹1,430.00", change: "+0.25%" },
+  { symbol: "TCS.NS", name: "TCS", price: "₹2,320.10", change: "-1.19%" },
+  { symbol: "INFY.NS", name: "Infosys", price: "₹1,130.30", change: "-0.85%" },
+  { symbol: "SBIN.NS", name: "SBI", price: "₹1,023.40", change: "+0.24%" },
+  { symbol: "TITAN.NS", name: "Titan Co", price: "₹5,027.00", change: "-0.93%" },
+  { symbol: "BAJFINANCE.NS", name: "Bajaj Finance", price: "₹1,049.00", change: "-0.65%" },
 ];
 
 const SECTOR_QUICK_LINKS = [
@@ -118,6 +147,8 @@ export default function AppSidebar({ isOpen = true, onClose, onSelectStock }: Ap
     isOpen: false,
     text: "Pre/Post Market",
   });
+  const [watchlist, setWatchlist] = useState<QuickTicker[]>(DEFAULT_WATCHLIST_STOCKS);
+  const [isLive, setIsLive] = useState(false);
 
   // Load collapsed preference
   useEffect(() => {
@@ -171,6 +202,33 @@ export default function AppSidebar({ isOpen = true, onClose, onSelectStock }: Ap
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
+  }, []);
+
+  // Fetch live ticker quotes from backend
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLiveTickers = async () => {
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        const res = await fetch(`${apiBase}/api/market/quick-tickers`);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0 && isMounted) {
+            setWatchlist(data);
+            setIsLive(true);
+          }
+        }
+      } catch {
+        // Silently retain DEFAULT_WATCHLIST_STOCKS
+      }
+    };
+
+    fetchLiveTickers();
+    const interval = setInterval(fetchLiveTickers, 30000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const handleStockClick = (symbol: string) => {
@@ -239,7 +297,7 @@ export default function AppSidebar({ isOpen = true, onClose, onSelectStock }: Ap
           )}
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
-              const isActive = pathname === item.href;
+              const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
               const Icon = item.icon;
 
               return (
@@ -287,11 +345,14 @@ export default function AppSidebar({ isOpen = true, onClose, onSelectStock }: Ap
           <div className="space-y-3 pt-2 border-t border-border/50">
             <div className="flex items-center justify-between px-2 text-[10px] font-mono font-semibold uppercase tracking-wider text-muted-foreground">
               <span>Quick Tickers</span>
-              <span className="text-[9px] text-rev font-mono">NSE Top</span>
+              <span className="flex items-center gap-1 text-[9px] text-rev font-mono">
+                <span className={`h-1.5 w-1.5 rounded-full ${isLive ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground"}`} />
+                <span>{isLive ? "Live NSE" : "NSE Top"}</span>
+              </span>
             </div>
 
             <div className="space-y-1">
-              {WATCHLIST_STOCKS.map((st) => {
+              {watchlist.map((st) => {
                 const isPos = st.change.startsWith("+");
                 return (
                   <button

@@ -60,8 +60,9 @@ NIFTY_100_COMPANIES: list[dict[str, str]] = [
     {"symbol": "ICICIPRULI.NS", "name": "ICICI Prudential Life", "sector": "Financial Services"},
     {"symbol": "JIOFIN.NS", "name": "Jio Financial Services", "sector": "Financial Services"},
 
-    # Automotive & Transport (12)
-    {"symbol": "TMCV.NS", "name": "Tata Motors Ltd", "sector": "Consumer Cyclical"},
+    # Automotive & Transport (13)
+    {"symbol": "TMPV.NS", "name": "Tata Motors Passenger Vehicles Ltd", "sector": "Consumer Cyclical"},
+    {"symbol": "TMCV.NS", "name": "Tata Motors Commercial Vehicles Ltd", "sector": "Consumer Cyclical"},
     {"symbol": "M&M.NS", "name": "Mahindra & Mahindra Ltd", "sector": "Consumer Cyclical"},
     {"symbol": "MARUTI.NS", "name": "Maruti Suzuki India", "sector": "Consumer Cyclical"},
     {"symbol": "BAJAJ-AUTO.NS", "name": "Bajaj Auto Ltd", "sector": "Consumer Cyclical"},
@@ -86,7 +87,7 @@ NIFTY_100_COMPANIES: list[dict[str, str]] = [
     {"symbol": "COLPAL.NS", "name": "Colgate-Palmolive India", "sector": "Consumer Defensive"},
     {"symbol": "DMART.NS", "name": "Avenue Supermarts (DMart)", "sector": "Consumer Defensive"},
     {"symbol": "TRENT.NS", "name": "Trent Limited", "sector": "Consumer Defensive"},
-    {"symbol": "ZOMATO.NS", "name": "Zomato Limited", "sector": "Consumer Defensive"},
+    {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato)", "sector": "Consumer Defensive"},
 
     # Healthcare & Pharmaceuticals (12)
     {"symbol": "SUNPHARMA.NS", "name": "Sun Pharmaceutical Ind", "sector": "Healthcare"},
