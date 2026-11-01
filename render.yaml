@@ -10,6 +10,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: PYTHONPATH
+        value: .
       - key: CORS_ORIGINS
         value: "*"
 
@@ -29,3 +31,4 @@ services:
           type: web
           name: stock-forecast-backend
           property: host
+
