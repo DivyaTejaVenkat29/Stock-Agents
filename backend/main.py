@@ -306,14 +306,11 @@ def peers(symbol: str) -> dict:
 def news(symbol: str) -> dict:
     """Live news articles with sentiment tags, covering last quarter to today."""
     resolved = resolve_symbol(symbol)
-    company = None
     try:
-        import yfinance as yf
-
-        info = yf.Ticker(resolved).info or {}
-        company = info.get("shortName") or info.get("longName")
+        from services.sector_heatmap import COMPANY_NAMES_CACHE
+        company = COMPANY_NAMES_CACHE.get(resolved) or resolved.replace(".NS", "").replace(".BO", "")
     except Exception:
-        pass
+        company = resolved.replace(".NS", "").replace(".BO", "")
 
     try:
         return get_ticker_news(resolved, company_name=company)

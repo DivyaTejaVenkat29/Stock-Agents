@@ -23,7 +23,7 @@ const BASE = "/api/backend";
 async function getJson<T>(path: string): Promise<T> {
   let res: Response;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000); // 15-second client timeout
+  const timer = setTimeout(() => controller.abort(), 30000); // 30-second client timeout
   try {
     res = await fetch(`${BASE}${path}`, { cache: "no-store", signal: controller.signal });
   } catch (netErr: any) {
@@ -199,7 +199,7 @@ export async function sendLLMChat(
     try {
       const b = await res.json();
       if (b?.detail) detail = b.detail;
-    } catch {}
+    } catch { }
     throw new Error(detail);
   }
   return res.json();

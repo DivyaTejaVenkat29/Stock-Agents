@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, date, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
 import logging
 import math
@@ -15,7 +16,10 @@ import pytz
 import requests
 import yfinance as yf
 
-from services.screener import fetch_screener_data
+try:
+    from services.screener import fetch_screener_data
+except ImportError:
+    from backend.services.screener import fetch_screener_data
 
 logger = logging.getLogger("financials")
 
@@ -568,39 +572,64 @@ INDIAN_PEERS: dict[str, list[str]] = {
 }
 
 
-def get_peer_benchmarks(symbol: str) -> dict[str, Any]:
-    """Fetch key financial metrics for sector competitors to enable peer benchmarking."""
-    sym_upper = resolve_symbol(symbol)
-    main_ticker = yf.Ticker(sym_upper)
-    main_stats = get_key_stats(main_ticker)
+_PEERS_CACHE: dict[str, tuple[float, dict]] = {}
+_PEERS_CACHE_TTL = 300  # 5 minutes
 
-    sector = main_stats.get("sector") or "Energy"
+def get_peer_benchmarks(symbol: str) -> dict[str, Any]:
+    """Fetch key financial metrics for sector competitors to enable peer benchmarking concurrently."""
+    global _PEERS_CACHE
+    sym_upper = resolve_symbol(symbol)
+    now = time.time()
+    if sym_upper in _PEERS_CACHE:
+        ts, cached = _PEERS_CACHE[sym_upper]
+        if now - ts < _PEERS_CACHE_TTL:
+            return copy.deepcopy(cached)
+
     is_indian = ".NS" in sym_upper or ".BO" in sym_upper
+    sector = "Energy" if "RELIANCE" in sym_upper else "Technology"
 
     if is_indian:
         peer_symbols = INDIAN_PEERS.get(sym_upper) or INDIAN_SECTOR_PEERS.get(sector) or ["ONGC.NS", "IOC.NS", "BPCL.NS", "NTPC.NS"]
     else:
         peer_symbols = PEER_GROUPS.get(sector) or ["AAPL", "MSFT", "NVDA", "GOOGL"]
-    
-    # Filter out current symbol
+
     peer_symbols = [p for p in peer_symbols if p != sym_upper][:4]
+    all_targets = [sym_upper] + peer_symbols
+
+    def _fetch_single_stats(s: str) -> dict[str, Any]:
+        try:
+            p_ticker = yf.Ticker(s)
+            return get_key_stats(p_ticker)
+        except Exception:
+            return {"shortName": s, "lastPrice": None}
+
+    stats_map = {}
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        future_to_sym = {executor.submit(_fetch_single_stats, s): s for s in all_targets}
+        for future in as_completed(future_to_sym):
+            s = future_to_sym[future]
+            try:
+                stats_map[s] = future.result()
+            except Exception:
+                stats_map[s] = {"shortName": s}
+
+    main_stats = stats_map.get(sym_upper, {})
+    sector = main_stats.get("sector") or sector
 
     peer_list = []
     for p_sym in peer_symbols:
-        try:
-            p_ticker = yf.Ticker(p_sym)
-            p_stats = get_key_stats(p_ticker)
-            if p_stats.get("shortName"):
-                peer_list.append(p_stats)
-        except Exception:
-            continue
+        st = stats_map.get(p_sym)
+        if st and st.get("shortName"):
+            peer_list.append(st)
 
-    return {
+    result = {
         "targetSymbol": sym_upper,
         "targetStats": main_stats,
         "sector": sector,
         "peers": peer_list,
     }
+    _PEERS_CACHE[sym_upper] = (now, copy.deepcopy(result))
+    return result
 
 
 def is_stock_holiday(d: date) -> bool:
