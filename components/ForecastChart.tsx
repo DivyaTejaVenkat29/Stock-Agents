@@ -16,6 +16,7 @@ import {
 import { formatMoney } from "@/lib/format";
 import type { Scenario, StockBundle } from "@/lib/types";
 import type { AdjustedPoint } from "@/lib/simulate";
+import { TradingViewChart } from "@/components/TradingViewChart";
 
 type Metric = "revenue" | "netIncome";
 
@@ -41,6 +42,7 @@ interface ForecastChartProps {
 
 export default function ForecastChart({ bundle, scenario, adjustedPoints }: ForecastChartProps) {
   const [metric, setMetric] = useState<Metric>("revenue");
+  const [chartEngine, setChartEngine] = useState<"forecast" | "tradingview">("forecast");
   const [showTable, setShowTable] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const currency = bundle.stats.currency;
@@ -84,8 +86,23 @@ export default function ForecastChart({ bundle, scenario, adjustedPoints }: Fore
 
   if (!bundle.forecast.available) {
     return (
-      <section className="rounded-lg border border-line bg-surface-1 p-6 text-sm text-secondary">
-        Forecast unavailable: {bundle.forecast.reason ?? "insufficient quarterly history."}
+      <section aria-label="Forecast chart" className="rounded-lg border border-line bg-surface-1 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">
+              Live Market Telemetry & Technical Chart · {bundle.symbol}
+            </h2>
+            <p className="text-xs text-muted">
+              {bundle.forecast.reason ?? "Recent listing / ramping up quarterly SEC/NSE filings."} Interactive 60FPS TradingView chart active.
+            </p>
+          </div>
+          <span className="rounded bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-400 border border-emerald-500/20 shadow-xs">
+            TRADINGVIEW ACTIVE
+          </span>
+        </div>
+        <div className="w-full">
+          <TradingViewChart symbol={bundle.symbol} />
+        </div>
       </section>
     );
   }
@@ -103,6 +120,28 @@ export default function ForecastChart({ bundle, scenario, adjustedPoints }: Fore
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Engine Selector */}
+          <div className="flex rounded-md border border-line bg-surface-2 p-0.5">
+            <button
+              type="button"
+              onClick={() => setChartEngine("forecast")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                chartEngine === "forecast" ? "bg-surface-1 text-foreground shadow font-bold" : "text-secondary hover:text-foreground"
+              }`}
+            >
+              ML Forecast
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartEngine("tradingview")}
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                chartEngine === "tradingview" ? "bg-emerald-500 text-black shadow font-bold" : "text-secondary hover:text-foreground"
+              }`}
+            >
+              TradingView 60FPS
+            </button>
+          </div>
+
           <div className="flex rounded-md border border-line bg-surface-2 p-0.5" role="group" aria-label="Metric">
             {METRICS.map((m) => (
               <button
@@ -192,7 +231,11 @@ export default function ForecastChart({ bundle, scenario, adjustedPoints }: Fore
         </span>
       </div>
 
-      {showTable ? (
+      {chartEngine === "tradingview" ? (
+        <div className="w-full">
+          <TradingViewChart symbol={bundle.symbol} />
+        </div>
+      ) : showTable ? (
         <div className="max-h-80 overflow-auto terminal-scroll">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-surface-1 text-muted">

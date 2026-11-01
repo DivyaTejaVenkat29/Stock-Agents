@@ -18,33 +18,38 @@ import {
 } from "lucide-react";
 import IpoCard from "./IpoCard";
 import IpoCalendar from "./IpoCalendar";
+import IpoModelCalibrationCard from "./IpoModelCalibrationCard";
 import AppShell from "@/components/AppShell";
+import PageFilterBar from "@/components/filters/PageFilterBar";
+import FilterPillGroup from "@/components/filters/FilterPillGroup";
 import type { IPOData, CalendarEvent } from "./types";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+import { getApiBase } from "@/lib/apiConfig";
 
 type StatusTab = "ALL" | "OPEN" | "UPCOMING" | "LISTED";
+type SegmentTab = "ALL" | "MAINBOARD" | "SME";
 
 export default function IpoHomepage() {
   const router = useRouter();
+  const API_BASE = getApiBase();
   const [ipos, setIpos] = useState<IPOData[]>([]);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
   const [statusTab, setStatusTab] = useState<StatusTab>("ALL");
+  const [segmentTab, setSegmentTab] = useState<SegmentTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSection, setActiveSection] = useState<"cards" | "calendar">("cards");
 
   const fetchIpos = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/ipo/mainboard?status=${statusTab}`);
+      const res = await fetch(`${API_BASE}/api/ipo/list?status=${statusTab}&segment=${segmentTab}`);
       if (res.ok) {
         const data = await res.json();
         setIpos(data);
       }
     } catch (err) {
-      console.error("Error fetching Mainboard IPOs:", err);
+      console.error("Error fetching IPOs:", err);
     } finally {
       setLoading(false);
     }
@@ -80,7 +85,7 @@ export default function IpoHomepage() {
 
   useEffect(() => {
     fetchIpos();
-  }, [statusTab]);
+  }, [statusTab, segmentTab]);
 
   // Filter by search
   const filteredIpos = useMemo(() => {
@@ -101,6 +106,8 @@ export default function IpoHomepage() {
 
   // Summary metrics
   const totalTracked = ipos.length;
+  const mainboardCount = ipos.filter((i) => (i.segment === "MAINBOARD" || (i.category !== "SME" && (i.lot_size || 0) < 500))).length;
+  const smeCount = ipos.filter((i) => (i.segment === "SME" || i.category === "SME" || (i.lot_size || 0) >= 500)).length;
   const openCount = ipos.filter((i) => i.status === "OPEN").length;
   const highConvictionCount = ipos.filter((i) => (i.ai_score ?? 0) >= 70).length;
   const totalCapitalCr = ipos
@@ -111,8 +118,14 @@ export default function IpoHomepage() {
     router.push(`/ipo-analyzer/${id}`);
   };
 
+  const segmentTabs: { id: SegmentTab; label: string; count?: number }[] = [
+    { id: "ALL", label: "All Segments", count: totalTracked },
+    { id: "MAINBOARD", label: "🏢 Mainboard (NSE/BSE)", count: mainboardCount },
+    { id: "SME", label: "🚀 SME Platform", count: smeCount },
+  ];
+
   const statusTabs: { id: StatusTab; label: string; count?: number }[] = [
-    { id: "ALL", label: "All IPOs", count: totalTracked },
+    { id: "ALL", label: "All Statuses", count: totalTracked },
     { id: "OPEN", label: "Open Now", count: openCount },
     { id: "UPCOMING", label: "Upcoming" },
     { id: "LISTED", label: "Recently Listed" },
@@ -133,9 +146,9 @@ export default function IpoHomepage() {
             </div>
             <div>
               <h1 className="font-mono text-xl font-bold tracking-tight text-foreground flex items-center gap-2 flex-wrap">
-                <span>Mainboard IPO Analyzer</span>
+                <span>Indian IPO Analyzer</span>
                 <span className="rounded bg-blue-500/20 px-2 py-0.5 text-[10px] font-mono font-semibold text-blue-300 border border-blue-500/40 uppercase">
-                  NSE / BSE
+                  Mainboard &amp; SME
                 </span>
                 <a
                   href="https://www.chittorgarh.com/"
@@ -159,7 +172,7 @@ export default function IpoHomepage() {
                 </a>
               </h1>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Real-time IPO data ingested from chittorgarh.com &amp; screener.in with AI valuation audits
+                Accurate Mainboard (NSE/BSE) &amp; SME (BSE SME/NSE Emerge) division with live GMP &amp; AI valuation audits
               </p>
             </div>
           </div>
@@ -189,14 +202,25 @@ export default function IpoHomepage() {
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-xl border border-border bg-surface-1/90 p-4">
-          <div className="flex items-center justify-between text-muted-foreground">
-            <span className="text-[11px] font-mono font-medium">Mainboard IPOs</span>
+        <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-4">
+          <div className="flex items-center justify-between text-blue-300">
+            <span className="text-[11px] font-mono font-medium">Mainboard (NSE/BSE)</span>
             <Layers className="h-4 w-4 text-blue-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-foreground">{totalTracked}</span>
-            <span className="text-[11px] text-muted-foreground">Tracked</span>
+            <span className="font-mono text-2xl font-bold text-blue-400">{mainboardCount}</span>
+            <span className="text-[11px] text-muted-foreground">IPOs</span>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
+          <div className="flex items-center justify-between text-amber-300">
+            <span className="text-[11px] font-mono font-medium">SME (BSE/NSE Emerge)</span>
+            <Star className="h-4 w-4 text-amber-400" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="font-mono text-2xl font-bold text-amber-400">{smeCount}</span>
+            <span className="text-[11px] text-muted-foreground">IPOs</span>
           </div>
         </div>
 
@@ -211,17 +235,6 @@ export default function IpoHomepage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-mono font-medium text-amber-300">High Conviction</span>
-            <Star className="h-4 w-4 text-amber-400" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-amber-400">{highConvictionCount}</span>
-            <span className="text-[11px] text-muted-foreground">Score ≥ 70</span>
-          </div>
-        </div>
-
         <div className="rounded-xl border border-border bg-surface-1/90 p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-mono font-medium text-muted-foreground">Total Issue Capital</span>
@@ -233,58 +246,71 @@ export default function IpoHomepage() {
         </div>
       </div>
 
-      {/* Filters Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 terminal-scroll">
-          {statusTabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusTab(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-mono font-medium transition-all whitespace-nowrap ${
-                statusTab === tab.id
-                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/40 shadow-xs"
-                  : "text-muted-foreground hover:bg-surface-2 hover:text-foreground border border-transparent"
-              }`}
-            >
-              {tab.label}
-              {tab.count != null && (
-                <span className="ml-1.5 rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px]">
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          ))}
+      {/* Autonomous IPO ML Model & Daily Accuracy Calibration Engine */}
+      <IpoModelCalibrationCard onRetrainComplete={fetchIpos} />
 
-          <div className="h-4 w-px bg-border/60 mx-1" />
-
+      {/* Page-Specific Filter Bar */}
+      <PageFilterBar
+        title="IPO Filters"
+        badgeCount={filteredIpos.length}
+        badgeLabel={`of ${ipos.length} IPOs`}
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search IPO name, symbol, sector…"
+        hasActiveFilters={Boolean(searchQuery || statusTab !== "ALL" || segmentTab !== "ALL" || activeSection !== "cards")}
+        onResetFilters={() => {
+          setSearchQuery("");
+          setStatusTab("ALL");
+          setSegmentTab("ALL");
+          setActiveSection("cards");
+        }}
+        actions={
           <button
             type="button"
             onClick={() => setActiveSection(activeSection === "calendar" ? "cards" : "calendar")}
-            className={`rounded-lg px-3 py-1.5 text-xs font-mono font-medium transition-all ${
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-medium transition-all ${
               activeSection === "calendar"
                 ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                : "text-muted-foreground hover:bg-surface-2 hover:text-foreground border border-transparent"
+                : "border border-border/80 bg-surface-2/60 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
             }`}
           >
-            <Calendar className="h-3.5 w-3.5 inline mr-1" />
-            Calendar
+            <Calendar className="h-3.5 w-3.5 text-purple-400" />
+            <span>{activeSection === "calendar" ? "Show Cards" : "IPO Calendar"}</span>
           </button>
-        </div>
+        }
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full">
+          {/* Board Segment Selector (Mainboard vs SME) */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono text-muted-foreground uppercase">Board:</span>
+            <FilterPillGroup
+              options={segmentTabs.map((s) => ({
+                id: s.id,
+                label: s.label,
+                count: s.count,
+              }))}
+              selectedId={segmentTab}
+              onChange={(val) => setSegmentTab(val as SegmentTab)}
+            />
+          </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-          <input
-            id="ipo-search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search Mainboard IPOs..."
-            className="w-full rounded-lg border border-border bg-surface-2 pl-8 pr-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-blue-500 focus:outline-none font-mono"
-          />
+          <div className="hidden sm:block h-4 w-px bg-border" />
+
+          {/* Status Filter Pills */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono text-muted-foreground uppercase">Status:</span>
+            <FilterPillGroup
+              options={statusTabs.map((t) => ({
+                id: t.id,
+                label: t.label,
+                count: t.count,
+              }))}
+              selectedId={statusTab}
+              onChange={(val) => setStatusTab(val as StatusTab)}
+            />
+          </div>
         </div>
-      </div>
+      </PageFilterBar>
 
       {/* Calendar View */}
       {activeSection === "calendar" && (

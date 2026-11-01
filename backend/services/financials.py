@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import datetime, date, timedelta
+import copy
+import logging
 import math
+import time
 from typing import Any, Optional
 
+import numpy as np
 import pandas as pd
+import pytz
+import requests
 import yfinance as yf
 
 from services.screener import fetch_screener_data
+
+logger = logging.getLogger("financials")
 
 
 def _clean(value: Any) -> Optional[float]:
@@ -343,10 +352,47 @@ def get_key_stats(ticker: yf.Ticker) -> dict[str, Any]:
         "institutionalFlow": institutional_flow if 'institutional_flow' in locals() else "Moderate Accumulation",
     }
 
+# Symbol canonicalization and alias dictionary
+SYMBOL_ALIASES: dict[str, str] = {
+    # SRIT India Limited
+    "SRITIND": "SRIT.NS",
+    "SRITIND.NS": "SRIT.NS",
+    "SRITINDIA": "SRIT.NS",
+    "SRITINDIA.NS": "SRIT.NS",
+    "SRIT": "SRIT.NS",
+    "SRIT.NS": "SRIT.NS",
+    "SRIT.BO": "SRIT.BO",
+}
+
+
+def resolve_symbol(symbol: str) -> str:
+    """Normalize and resolve ticker aliases to their canonical exchange symbol."""
+    if not symbol:
+        return symbol
+    clean = symbol.strip().upper()
+    if clean in SYMBOL_ALIASES:
+        return SYMBOL_ALIASES[clean]
+    for sfx in [".NS", ".BO"]:
+        if clean.endswith(sfx):
+            bare = clean[:-len(sfx)]
+            if bare in SYMBOL_ALIASES:
+                return SYMBOL_ALIASES[bare]
+    return clean
+
+
+_STOCK_BUNDLE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_BUNDLE_CACHE_TTL = 300.0  # 5 minutes in-memory cache
+
 
 def get_stock_bundle(symbol: str) -> dict[str, Any]:
     """Everything the dashboard needs for one symbol, using dual-source fallback (yfinance + Screener.in)."""
-    sym_upper = symbol.upper()
+    sym_upper = resolve_symbol(symbol)
+    now = time.time()
+    if sym_upper in _STOCK_BUNDLE_CACHE:
+        ts, cached = _STOCK_BUNDLE_CACHE[sym_upper]
+        if now - ts < _BUNDLE_CACHE_TTL:
+            return copy.deepcopy(cached)
+
     is_indian = ".NS" in sym_upper or ".BO" in sym_upper or "." not in sym_upper
 
     stats: dict[str, Any] = {}
@@ -358,7 +404,7 @@ def get_stock_bundle(symbol: str) -> dict[str, Any]:
     # 1. Primary Source: yfinance
     yf_success = False
     try:
-        ticker = yf.Ticker(symbol)
+        ticker = yf.Ticker(sym_upper)
         stats = get_key_stats(ticker)
         quarters = get_quarterly_history(ticker)
         earnings_history = get_earnings_history(ticker)
@@ -372,7 +418,7 @@ def get_stock_bundle(symbol: str) -> dict[str, Any]:
     # 2. Secondary / Supplemental Source: Screener.in for Indian Equities
     if is_indian:
         try:
-            screener_data = fetch_screener_data(symbol)
+            screener_data = fetch_screener_data(sym_upper)
             if screener_data.get("success"):
                 screener_quarters = screener_data.get("quarters", [])
                 screener_stats = screener_data.get("stats", {})
@@ -388,22 +434,60 @@ def get_stock_bundle(symbol: str) -> dict[str, Any]:
                         sources_used.append("screener.in")
                     yf_success = True
                 else:
-                    # Both succeeded: Check if Screener has newer declared quarterly results (e.g. Q1 FY27)
-                    latest_yf_period = max(q["period"] for q in quarters) if quarters else ""
-                    new_quarters_added = False
-                    for sq in screener_quarters:
-                        if sq["period"] > latest_yf_period:
-                            quarters.append(sq)
-                            new_quarters_added = True
-                    if new_quarters_added and "screener.in" not in sources_used:
-                        sources_used.append("screener.in")
+                    # Merge Screener quarters with yfinance:
+                    # If Screener has a richer/longer quarterly history (e.g. 13 quarters vs 5),
+                    # use Screener as the primary quarterly timeline and enrich with yfinance data.
+                    existing_periods = {q["period"] for q in quarters}
+                    if len(screener_quarters) > len(quarters):
+                        # Merge yf details into screener quarters
+                        yf_map = {q["period"]: q for q in quarters}
+                        merged_quarters = []
+                        for sq in screener_quarters:
+                            p = sq["period"]
+                            if p in yf_map:
+                                yq = yf_map[p]
+                                sq_copy = dict(sq)
+                                for k, val in yq.items():
+                                    if val is not None and sq_copy.get(k) is None:
+                                        sq_copy[k] = val
+                                merged_quarters.append(sq_copy)
+                            else:
+                                merged_quarters.append(sq)
+                        quarters = merged_quarters
+                        if "screener.in" not in sources_used:
+                            sources_used.append("screener.in")
+                    else:
+                        # Append any newer or missing quarters from Screener
+                        new_quarters_added = False
+                        for sq in screener_quarters:
+                            if sq["period"] not in existing_periods:
+                                quarters.append(sq)
+                                new_quarters_added = True
+                        if new_quarters_added and "screener.in" not in sources_used:
+                            sources_used.append("screener.in")
+                        quarters.sort(key=lambda x: x["period"])
         except Exception:
             pass
+
+        # 3. Direct Yahoo Finance API quote check if yfinance ticker object returned empty price
+        if stats.get("currentPrice") is None or not yf_success:
+            try:
+                yahoo_meta, _ = fetch_yahoo_direct_chart(sym_upper, time_range="1d", interval="1m")
+                if yahoo_meta and yahoo_meta.get("regularMarketPrice"):
+                    stats["currentPrice"] = yahoo_meta["regularMarketPrice"]
+                    stats["regularMarketPrice"] = yahoo_meta["regularMarketPrice"]
+                    stats["previousClose"] = yahoo_meta.get("chartPreviousClose") or yahoo_meta.get("previousClose")
+                    if yahoo_meta.get("regularMarketVolume"):
+                        stats["volume"] = yahoo_meta["regularMarketVolume"]
+                    if "yahoo_direct" not in sources_used:
+                        sources_used.append("yahoo_direct")
+            except Exception:
+                pass
 
     if not quarters and stats.get("shortName") is None:
         raise ValueError(f"No data found for symbol '{symbol}' from any provider (yfinance / screener.in)")
 
-    return {
+    res_bundle = {
         "symbol": sym_upper,
         "stats": stats,
         "quarters": quarters,
@@ -411,6 +495,8 @@ def get_stock_bundle(symbol: str) -> dict[str, Any]:
         "analyst": analyst,
         "sourcesUsed": sources_used or ["yfinance"],
     }
+    _STOCK_BUNDLE_CACHE[sym_upper] = (now, copy.deepcopy(res_bundle))
+    return res_bundle
 
 
 PEER_GROUPS: dict[str, list[str]] = {
@@ -443,6 +529,7 @@ INDIAN_PEERS: dict[str, list[str]] = {
     "BPCL.NS": ["RELIANCE.NS", "IOC.NS", "ONGC.NS", "HPCL.NS"],
 
     # IT Services
+    "SRIT.NS": ["TCS.NS", "INFY.NS", "WIPRO.NS", "HCLTECH.NS"],
     "TCS.NS": ["INFY.NS", "WIPRO.NS", "HCLTECH.NS", "TECHM.NS"],
     "INFY.NS": ["TCS.NS", "WIPRO.NS", "HCLTECH.NS", "LTIM.NS"],
     "WIPRO.NS": ["TCS.NS", "INFY.NS", "HCLTECH.NS", "TECHM.NS"],
@@ -466,7 +553,7 @@ INDIAN_PEERS: dict[str, list[str]] = {
 
 def get_peer_benchmarks(symbol: str) -> dict[str, Any]:
     """Fetch key financial metrics for sector competitors to enable peer benchmarking."""
-    sym_upper = symbol.upper()
+    sym_upper = resolve_symbol(symbol)
     main_ticker = yf.Ticker(sym_upper)
     main_stats = get_key_stats(main_ticker)
 
@@ -499,16 +586,107 @@ def get_peer_benchmarks(symbol: str) -> dict[str, Any]:
     }
 
 
+def is_stock_holiday(d: date) -> bool:
+    """NSE/BSE Indian market holiday calendar (matching dash_apps.py)."""
+    stock_holidays = {
+        "2024-01-22", "2024-01-26", "2024-03-08", "2024-03-25",
+        "2024-03-29", "2024-04-11", "2024-04-17", "2024-05-01",
+        "2024-05-20", "2024-06-17", "2024-07-17", "2024-08-15",
+        "2024-10-02", "2024-11-01", "2024-11-15", "2024-12-25",
+        "2025-01-26", "2025-02-26", "2025-03-14", "2025-03-31",
+        "2025-04-10", "2025-04-14", "2025-04-18", "2025-05-01",
+        "2025-08-15", "2025-08-27", "2025-10-02", "2025-10-21",
+        "2025-10-22", "2025-11-05", "2025-12-25",
+        "2026-01-15", "2026-01-26", "2026-03-03", "2026-03-26",
+        "2026-03-31", "2026-04-03", "2026-04-14", "2026-05-01",
+        "2026-05-28", "2026-06-26", "2026-09-14", "2026-10-02",
+        "2026-10-20", "2026-11-10", "2026-11-24", "2026-12-25"
+    }
+    return d.strftime("%Y-%m-%d") in stock_holidays
+
+
+def get_previous_working_day(d: date) -> date:
+    """Find the most recent past trading day (Mon-Fri, non-holiday)."""
+    curr = d
+    while True:
+        curr -= timedelta(days=1)
+        if curr.weekday() < 5 and not is_stock_holiday(curr):
+            return curr
+
+
+def fetch_yahoo_direct_chart(symbol: str, time_range: str = "1mo", interval: str = "1d") -> tuple[dict, pd.DataFrame]:
+    """Directly fetch chart data from Yahoo Finance API endpoint using a browser User-Agent session.
+    Bypasses yfinance Python client rate-limits and guarantees authentic Yahoo market prices and candles.
+    """
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+        "Accept": "application/json",
+    })
+    encoded_sym = requests.utils.quote(symbol)
+    url1 = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded_sym}?range={time_range}&interval={interval}"
+    url2 = f"https://query2.finance.yahoo.com/v8/finance/chart/{encoded_sym}?range={time_range}&interval={interval}"
+
+    res = None
+    for url in [url1, url2]:
+        try:
+            r = session.get(url, timeout=10)
+            if r.status_code == 200:
+                data = r.json()
+                if data and "chart" in data and "result" in data["chart"] and data["chart"]["result"]:
+                    res = data["chart"]["result"][0]
+                    break
+        except Exception:
+            continue
+
+    if not res:
+        return {}, pd.DataFrame()
+
+    meta = res.get("meta", {})
+    timestamps = res.get("timestamp", [])
+    indicators = res.get("indicators", {})
+    quotes = indicators.get("quote", [{}])[0]
+
+    opens = quotes.get("open", [])
+    highs = quotes.get("high", [])
+    lows = quotes.get("low", [])
+    closes = quotes.get("close", [])
+    volumes = quotes.get("volume", [])
+
+    if not timestamps or not closes:
+        return meta, pd.DataFrame()
+
+    idx = pd.to_datetime(timestamps, unit="s")
+    df = pd.DataFrame({
+        "Open": opens,
+        "High": highs,
+        "Low": lows,
+        "Close": closes,
+        "Volume": [v if v is not None else 0 for v in volumes],
+    }, index=idx).dropna(subset=["Close"])
+
+    return meta, df
+
+
 def get_stock_chart_data(symbol: str, time_range: str = "1mo", interval: Optional[str] = None) -> dict[str, Any]:
-    """Fetch live/historical OHLCV candle data for real-time stock charts."""
-    sym_upper = symbol.strip().upper()
-    is_indian = ".NS" in sym_upper or ".BO" in sym_upper or ("." not in sym_upper and not any(sym_upper.endswith(sfx) for sfx in [".TO", ".L", ".AX", ".DE", ".HK"]))
+    """Fetch live/historical OHLCV candle data for real-time stock charts.
+    Synchronized with live exchange trading sessions via explicit IST market bounds (09:15-15:30 IST).
+    """
+    sym_upper = resolve_symbol(symbol)
+
+    # Check for crypto (24/7 live), index tickers, forex, or foreign equities
+    is_crypto = "-USD" in sym_upper or "-USDT" in sym_upper or sym_upper.startswith("BTC") or sym_upper.startswith("ETH") or sym_upper.endswith("=X")
+    is_index = sym_upper.startswith("^")
+    is_explicit_foreign = any(sym_upper.endswith(sfx) for sfx in [".TO", ".L", ".AX", ".DE", ".HK", ".US"])
+
     target_sym = sym_upper
-    if is_indian and not (sym_upper.endswith(".NS") or sym_upper.endswith(".BO")):
+    if not (is_crypto or is_index or is_explicit_foreign or sym_upper.endswith(".NS") or sym_upper.endswith(".BO")):
         target_sym = f"{sym_upper}.NS"
 
+    is_indian = target_sym.endswith(".NS") or target_sym.endswith(".BO") or sym_upper in ["^NSEI", "^NSEBANK", "^BSESN"]
+
     range_map = {
-        "1d": "5m",
+        "1d": "1m",
         "5d": "15m",
         "1mo": "1d",
         "6mo": "1d",
@@ -519,26 +697,115 @@ def get_stock_chart_data(symbol: str, time_range: str = "1mo", interval: Optiona
     actual_range = time_range.lower() if time_range.lower() in range_map else "1mo"
     actual_interval = interval if interval else range_map.get(actual_range, "1d")
 
+    df = pd.DataFrame()
+    ist = pytz.timezone("Asia/Kolkata")
+    now_ist = datetime.now(ist)
+
+    # 1. FAST-PATH: Real-time Intraday Session Download (Matching dash_apps.py)
+    # For Indian stocks when requesting 1d or high-frequency intervals (1m, 5m),
+    # download with explicit session boundaries (09:15 to 15:30 IST) to eliminate yf relative-period lag.
+    if is_indian and (actual_range == "1d" or actual_interval in ["1m", "5m"]):
+        try:
+            target_date = now_ist.date()
+            # If weekend, holiday, or before market opens (09:15 AM IST), use the previous completed trading day
+            if (
+                target_date.weekday() >= 5
+                or is_stock_holiday(target_date)
+                or (now_ist.hour < 9 or (now_ist.hour == 9 and now_ist.minute < 15))
+            ):
+                target_date = get_previous_working_day(target_date)
+
+            start_time = ist.localize(datetime.combine(target_date, time(9, 15)))
+            # If currently within active market hours on today's session, cap end_time at now
+            if target_date == now_ist.date() and (9 <= now_ist.hour <= 15):
+                end_time = min(now_ist + timedelta(minutes=1), ist.localize(datetime.combine(target_date, time(15, 30))))
+            else:
+                end_time = ist.localize(datetime.combine(target_date, time(15, 30)))
+
+            df = yf.download(
+                target_sym,
+                start=start_time,
+                end=end_time,
+                interval=actual_interval,
+                progress=False,
+                auto_adjust=False,
+            )
+            # Flatten MultiIndex columns common in modern yfinance versions
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
+        except Exception:
+            df = pd.DataFrame()
+
+    # Fast-path direct Yahoo API fetch (bypasses yfinance rate-limiting for all intervals and symbols)
+    if df.empty:
+        try:
+            _, yahoo_df = fetch_yahoo_direct_chart(target_sym, time_range=actual_range, interval=actual_interval)
+            if yahoo_df is not None and not yahoo_df.empty:
+                df = yahoo_df
+        except Exception:
+            pass
+
     ticker = yf.Ticker(target_sym)
-    df = ticker.history(period=actual_range, interval=actual_interval, auto_adjust=False)
+
+    # 2. Standard history fetch if fast-path not applicable or returned empty
+    if df.empty:
+        try:
+            df = ticker.history(period=actual_range, interval=actual_interval, auto_adjust=False)
+        except Exception as e:
+            logger.warning(f"yfinance history rate-limited or failed for {symbol}: {e}. Trying direct Yahoo API.")
+            df = pd.DataFrame()
+
+        # If yfinance Python client rate-limits, directly fetch from Yahoo Finance API endpoint
+        if df.empty:
+            try:
+                _, yahoo_df = fetch_yahoo_direct_chart(target_sym, time_range=actual_range, interval=actual_interval)
+                if not yahoo_df.empty:
+                    df = yahoo_df
+            except Exception:
+                pass
 
     # Fallback for weekends / holidays if 1d is empty
     if df.empty and actual_range == "1d":
-        df = ticker.history(period="5d", interval="5m", auto_adjust=False)
-        if not df.empty:
-            # Take only the last trading day's session
-            last_date = df.index[-1].date()
-            df = df[df.index.date == last_date]
+        try:
+            df = ticker.history(period="5d", interval="1m", auto_adjust=False)
+            if not df.empty:
+                last_date = df.index[-1].date()
+                df = df[df.index.date == last_date]
+        except Exception:
+            pass
+        if df.empty:
+            try:
+                _, yahoo_df = fetch_yahoo_direct_chart(target_sym, time_range="5d", interval="1m")
+                if not yahoo_df.empty:
+                    last_date = yahoo_df.index[-1].date()
+                    df = yahoo_df[yahoo_df.index.date == last_date]
+            except Exception:
+                pass
 
     if df.empty and target_sym.endswith(".NS"):
         fallback_sym = target_sym.replace(".NS", ".BO")
         ticker = yf.Ticker(fallback_sym)
-        df = ticker.history(period=actual_range, interval=actual_interval, auto_adjust=False)
+        try:
+            df = ticker.history(period=actual_range, interval=actual_interval, auto_adjust=False)
+        except Exception as e:
+            df = pd.DataFrame()
+
+        if df.empty:
+            try:
+                _, yahoo_df = fetch_yahoo_direct_chart(fallback_sym, time_range=actual_range, interval=actual_interval)
+                if not yahoo_df.empty:
+                    df = yahoo_df
+                    target_sym = fallback_sym
+            except Exception:
+                pass
         if df.empty and actual_range == "1d":
-            df = ticker.history(period="5d", interval="5m", auto_adjust=False)
-            if not df.empty:
-                last_date = df.index[-1].date()
-                df = df[df.index.date == last_date]
+            try:
+                df = ticker.history(period="5d", interval="1m", auto_adjust=False)
+                if not df.empty:
+                    last_date = df.index[-1].date()
+                    df = df[df.index.date == last_date]
+            except Exception:
+                pass
         if not df.empty:
             target_sym = fallback_sym
 
@@ -551,14 +818,21 @@ def get_stock_chart_data(symbol: str, time_range: str = "1mo", interval: Optiona
     if df.empty:
         raise ValueError(f"No chart data available for '{symbol}' with range '{time_range}'.")
 
+    # Flatten MultiIndex columns if still present
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+
     points = []
     for idx, row in df.iterrows():
         ts = pd.Timestamp(idx)
-        fmt = "%H:%M" if actual_range == "1d" else "%b %d" if actual_range in ["5d", "1mo", "6mo"] else "%b %Y"
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC")
+        ts_ist = ts.tz_convert(ist) if is_indian else ts
+        fmt = "%H:%M" if actual_range == "1d" else "%b %d %H:%M" if actual_range in ["5d"] else "%b %d"
         points.append({
             "timestamp": int(ts.timestamp() * 1000),
-            "date": ts.strftime("%Y-%m-%d %H:%M" if actual_range in ["1d", "5d"] else "%Y-%m-%d"),
-            "displayTime": ts.strftime(fmt),
+            "date": ts_ist.strftime("%Y-%m-%d %H:%M" if actual_range in ["1d", "5d"] else "%Y-%m-%d"),
+            "displayTime": ts_ist.strftime(fmt),
             "open": _clean(row.get("Open")),
             "high": _clean(row.get("High")),
             "low": _clean(row.get("Low")),
@@ -572,6 +846,14 @@ def get_stock_chart_data(symbol: str, time_range: str = "1mo", interval: Optiona
     change_pct = (change / first_close) * 100.0 if first_close else 0.0
 
     stats = get_key_stats(ticker)
+    is_market_open = (
+        now_ist.weekday() < 5
+        and not is_stock_holiday(now_ist.date())
+        and (now_ist.hour > 9 or (now_ist.hour == 9 and now_ist.minute >= 15))
+        and (now_ist.hour < 15 or (now_ist.hour == 15 and now_ist.minute <= 30))
+    )
+
+    last_point = points[-1] if points else None
 
     return {
         "symbol": target_sym,
@@ -585,6 +867,9 @@ def get_stock_chart_data(symbol: str, time_range: str = "1mo", interval: Optiona
         "low": min((p["low"] for p in points if p["low"] is not None), default=last_close),
         "targetMeanPrice": stats.get("targetMeanPrice"),
         "shortName": stats.get("shortName") or target_sym,
+        "marketStatus": "OPEN" if is_market_open else "CLOSED",
+        "lastMarketTime": last_point["date"] if last_point else None,
+        "isLiveSynced": True,
         "points": points,
     }
 

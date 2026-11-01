@@ -18,6 +18,16 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
+# Auto-detect and switch to workspace virtual environment if running in outer Python without packages
+import subprocess
+venv_python = PROJECT_ROOT / "backend" / ".venv" / ("Scripts" if sys.platform == "win32" else "bin") / ("python.exe" if sys.platform == "win32" else "python")
+if venv_python.exists() and Path(sys.executable).resolve() != venv_python.resolve():
+    try:
+        import sqlalchemy
+    except ImportError:
+        res = subprocess.run([str(venv_python), *sys.argv], cwd=str(PROJECT_ROOT))
+        sys.exit(res.returncode)
+
 from trading_agents.config import FEEDBACK_DATASET_PATH, REPORTS_DIR
 from trading_agents.pipeline import MultiAgentTradingPipeline
 from trading_agents.scheduler import start_scheduler
@@ -35,13 +45,14 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=["pre-market", "monitor", "post-market", "ipo", "full-sim", "daemon", "status"],
+        choices=["pre-market", "monitor", "post-market", "ipo", "v-shape", "full-sim", "daemon", "status"],
         default="full-sim",
         help="""Execution Mode:
 - pre-market  : Run Agent 1 (News Sentiment) & Agent 2 (Order Sizing & Logging)
 - monitor     : Run Agent 3 (Real-Time Live Price Monitoring & SL/TP Exits)
 - post-market : Run Agent 4 (Performance P&L & LLM Fine-Tuning Compiler)
 - ipo         : Run Agent 5 (IPO Ingestion, Valuation & Pre/Post Listing Audit)
+- v-shape     : Scan & execute real-time SAME-DAY & NEXT-DAY V-Shape Reversals via Agent 2
 - full-sim    : Run complete full-day end-to-end simulation across all agents (Default)
 - daemon      : Launch APScheduler background runner for daily IST automation
 - status      : Check live scheduler status, next run times, and MySQL records
@@ -104,6 +115,22 @@ def main():
         for item in res["ipos"]:
             print(f"   • {item['company_name']:<30} | Status: {item['status']:<8} | Apply: {item['apply_recommendation']:<24} | Post-Listing: {item['post_ipo_buy_recommendation']:<22} | GMP: +{item['gmp_percentage']}%")
 
+    elif args.mode == "v-shape":
+        print("\n" + "=" * 70)
+        print("📐 AGENT 2 REAL-TIME V-SHAPE REVERSAL SCANNER & ORDER EXECUTION")
+        print("   Exclusively Capturing: SAME-DAY (Intraday 5M) & NEXT-DAY (Swing MTF 3.5x)")
+        print("=" * 70)
+        from trading_agents.agents.agent2_order_execution import VirtualOrderExecutionAgent
+        agent2 = VirtualOrderExecutionAgent()
+        res = agent2.scan_and_execute_v_shapes(mode="ALL")
+        print(f"\n✅ V-Shape Execution Complete:")
+        print(f"   • Total Setups Detected       : {res['total_detected']}")
+        print(f"   • Successfully Placed/Staged  : {res['total_orders_placed']}")
+        print(f"   • Same-Day Intraday Orders    : {len([o for o in res['same_day_orders'] if o.get('success')])}")
+        print(f"   • Next-Day MTF (3.5x) Orders  : {len([o for o in res['next_day_orders'] if o.get('success')])}")
+        for pat in res["detected_patterns"]:
+            print(f"   • [{pat['timeframe']}] {pat['symbol']:<14} | Retrace: {pat['retrace_pct']}% | Neckline: ₹{pat['neckline']} | Target: ₹{pat['target_projection']}")
+
 
     elif args.mode == "status":
         from sqlalchemy import text
@@ -134,8 +161,8 @@ def main():
 
         print("\n⏰ Autonomous Schedule (Asia/Kolkata):")
         print("   • 08:30 AM IST : Agent 1 (Pre-Market News Ingestion & LLM Sentiment)")
-        print("   • 09:00 AM IST : Agent 2 (Virtual Order Sizing & 2:1 R:R Setup)")
-        print("   • 09:15 AM IST : Agent 3 (Market Open Fill & 1-Minute Live Monitoring)")
+        print("   • 09:15 AM IST : Agent 2 (Live Market Order Sizing & Placement at Open)")
+        print("   • 09:15 AM IST : Agent 3 (Real-Time 1-Minute Live Monitoring & Limit Protection)")
         print("   • 03:15 PM IST : Agent 3 (Intraday Forced Square-Off on Non-Carried Trades)")
         print("   • 04:00 PM IST : Agent 4 (Post-Market P&L & LLM Fine-Tuning Compiler)")
         print("=" * 65 + "\n")

@@ -17,8 +17,8 @@ An autonomous, multi-agent algorithmic paper-trading pipeline built for the Indi
                     ┌────────────────────────────────────────────────────────┐
                     │      PRE-MARKET (09:00 AM IST) - AGENT 2               │
                     │  Virtual Order Execution & Position Sizing (5% max)    │
-                    │  Risk Calibration (1.5% SL, 3.0% TP -> 2:1 R:R)        │
-                    │  SQLite / SQLAlchemy Logging                           │
+                    │  Risk Calibration (0.75x ATR SL, 1.35x ATR TP)         │
+                    │  SQLite / MySQL Logging                                │
                     └──────────────────────────┬─────────────────────────────┘
                                                │
                                                ▼
@@ -90,9 +90,9 @@ d:/Stock-forecast/trading_agents/
 - `status`: `PENDING` $\rightarrow$ `FILLED` $\rightarrow$ `TARGET_HIT` / `STOP_LOSS_HIT` / `TRAILING_STOP_HIT` / `SQUARE_OFF`
 - `quantity`: Number of shares sized to 5% virtual capital
 - `planned_entry` / `executed_entry`: Order price targets
-- `stop_loss`: 1.5% Stop Loss
-- `take_profit`: 3.0% Take Profit Target (2:1 Risk-to-Reward Ratio)
-- `trailing_stop`: Dynamic trailing stop activated at +1.5% unrealized gain
+- `stop_loss`: Volatility-scaled Stop Loss (0.75x 14-day ATR, typically 0.75% to 1.25%)
+- `take_profit`: Realistic Intraday Take Profit Target (1.35x 14-day ATR, typically 1.30% to 1.95%)
+- `trailing_stop`: Dynamic trailing stop activated at +0.75% unrealized gain with breakeven shield
 - `realized_pnl` / `realized_pnl_pct`: Realized P&L in ₹ and %
 
 ### 3. `agent_evaluations`

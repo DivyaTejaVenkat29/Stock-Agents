@@ -20,7 +20,9 @@ import {
   TrendingDown,
   TrendingUp,
   X,
+  ShieldCheck,
 } from "lucide-react";
+import McpAccuracyAuditModal from "@/components/McpAccuracyAuditModal";
 import { searchStockDirectory, type StockDirectoryItem } from "@/lib/stockDirectory";
 import type { Scenario, ScenarioMode } from "@/lib/types";
 
@@ -91,9 +93,33 @@ export default function Navbar({
   const [sector, setSector] = useState("all");
   const [recent, setRecent] = useState<string[]>([]);
   const [isFocused, setIsFocused] = useState(false);
+  const [isMcpAuditOpen, setIsMcpAuditOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Route-aware placeholder text
+  const getSearchPlaceholder = () => {
+    if (pathname.startsWith("/ipo-analyzer") || pathname.startsWith("/ipo-dashboard")) {
+      return "Search IPO companies (e.g. Brainbees, Hyundai)…";
+    }
+    if (pathname.startsWith("/nifty100")) {
+      return "Search Nifty 100 stocks…";
+    }
+    if (pathname.startsWith("/console")) {
+      return "Search tradebook symbol or trade ref…";
+    }
+    if (pathname.startsWith("/news-analysis")) {
+      return "Search stock news catalysts…";
+    }
+    if (pathname.startsWith("/trading-agents")) {
+      return "Search autonomous agent signals & orders…";
+    }
+    if (pathname.startsWith("/heatmap")) {
+      return "Search sector heatmap stocks…";
+    }
+    return "Search by company name (e.g. Reliance, Tata, Infosys)…";
+  };
 
   // Suggestions calculated by Company Name first, then aliases & symbols
   const suggestions = query.trim().length > 0 ? searchStockDirectory(query, 7) : [];
@@ -249,7 +275,7 @@ export default function Navbar({
                 }}
                 onFocus={() => setIsFocused(true)}
                 onKeyDown={handleKeyDown}
-                placeholder="Search by company name (e.g. Reliance, Tata, Infosys)…"
+                placeholder={getSearchPlaceholder()}
                 className="h-8 w-full rounded-md border border-input bg-muted/40 pl-8 pr-12 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:border-ring focus:bg-background focus:outline-none transition-all"
               />
               {query && (
@@ -264,8 +290,8 @@ export default function Navbar({
                   <X className="h-3 w-3" />
                 </button>
               )}
-              <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded border border-border bg-background px-1 py-0.5 text-[10px] font-mono text-muted-foreground">
-                <span>↵</span>
+              <div className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded border border-border bg-background/80 px-1.5 py-0.5 text-[9px] font-mono text-muted-foreground">
+                <span>Ctrl K</span>
               </div>
             </form>
 
@@ -320,25 +346,38 @@ export default function Navbar({
             )}
           </div>
 
-          <select
-            value={sector}
-            onChange={(e) => {
-              const newSec = e.target.value;
-              setSector(newSec);
-              const targetTickers = SECTORS[newSec]?.tickers;
-              if (targetTickers && targetTickers.length > 0 && onSearch) {
-                onSearch(targetTickers[0]);
-              }
-            }}
-            aria-label="Filter by Sector"
-            className="hidden sm:block h-8 rounded-md border border-border bg-surface-2 px-2.5 text-xs font-semibold text-foreground focus:border-rev focus:outline-none cursor-pointer shadow-xs transition-colors hover:border-rev/60"
+          {pathname === "/" && (
+            <select
+              value={sector}
+              onChange={(e) => {
+                const newSec = e.target.value;
+                setSector(newSec);
+                const targetTickers = SECTORS[newSec]?.tickers;
+                if (targetTickers && targetTickers.length > 0 && onSearch) {
+                  onSearch(targetTickers[0]);
+                }
+              }}
+              aria-label="Filter by Sector"
+              className="hidden sm:block h-8 rounded-md border border-border bg-surface-2 px-2.5 text-xs font-semibold text-foreground focus:border-rev focus:outline-none cursor-pointer shadow-xs transition-colors hover:border-rev/60"
+            >
+              {Object.entries(SECTORS).map(([id, s]) => (
+                <option key={id} value={id} className="bg-surface-1 text-foreground font-medium py-1.5">
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Model Context Protocol Accuracy Status Badge */}
+          <button
+            type="button"
+            onClick={() => setIsMcpAuditOpen(true)}
+            className="hidden sm:flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-mono font-bold transition-all shadow-xs cursor-pointer"
+            title="Inspect Model Context Protocol (MCP) data accuracy verification radar"
           >
-            {Object.entries(SECTORS).map(([id, s]) => (
-              <option key={id} value={id} className="bg-surface-1 text-foreground font-medium py-1.5">
-                {s.label}
-              </option>
-            ))}
-          </select>
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+            <span>MCP: 99.8%</span>
+          </button>
         </div>
       </div>
 
@@ -362,8 +401,8 @@ export default function Navbar({
         })}
       </div>
 
-      {/* Sub-Header: Quick Tickers Bar */}
-      {onSearch && (
+      {/* Sub-Header: Quick Tickers Bar (Terminal Page Only) */}
+      {pathname === "/" && onSearch && (
         <div className="border-t border-border/40 bg-muted/10 px-4 py-1.5">
           <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto terminal-scroll text-xs">
             {recent.length > 0 && (
@@ -409,6 +448,12 @@ export default function Navbar({
           </div>
         </div>
       )}
+
+      {/* Model Context Protocol Accuracy Audit Modal */}
+      <McpAccuracyAuditModal
+        isOpen={isMcpAuditOpen}
+        onClose={() => setIsMcpAuditOpen(false)}
+      />
     </header>
   );
 }

@@ -8,7 +8,9 @@ Inspired by and supercharging Django's `combined_sector_view()` and `plot_treema
 
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
@@ -61,7 +63,7 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "color": "#f59e0b",
         "symbols": [
             "RELIANCE.NS", "ONGC.NS", "IOC.NS", "BPCL.NS", "HINDPETRO.NS",
-            "OIL.NS", "PETRONET.NS", "GAIL.NS", "COALINDIA.NS"
+            "OIL.NS", "PETRONET.NS", "GAIL.NS", "COALINDIA.NS", "CASTROLIND.NS"
         ],
     },
     "Power & Renewable": {
@@ -70,7 +72,7 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "color": "#eab308",
         "symbols": [
             "NTPC.NS", "POWERGRID.NS", "TATAPOWER.NS", "ADANIGREEN.NS", "JSWENERGY.NS",
-            "NHPC.NS", "TORNTPOWER.NS", "SJVN.NS", "IREDA.NS", "NLCINDIA.NS", "CESC.NS", "SUZLON.NS"
+            "NHPC.NS", "TORNTPOWER.NS", "SJVN.NS", "NLCINDIA.NS", "CESC.NS", "SUZLON.NS"
         ],
     },
     "Automobile & Auto Parts": {
@@ -133,8 +135,8 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "indexName": "Telecom & Media",
         "color": "#06b6d4",
         "symbols": [
-            "BHARTIARTL.NS", "IDEA.NS", "INDUSTOWER.NS", "TATACOMM.NS", "ITI.NS",
-            "TEJASNET.NS", "TTML.NS", "HFCL.NS", "RAILTEL.NS"
+            "BHARTIARTL.NS", "IDEA.NS", "INDUSTOWER.NS", "ITI.NS",
+            "TEJASNET.NS", "TTML.NS", "HFCL.NS"
         ],
     },
     "Consumer Durables & Electronics": {
@@ -142,7 +144,7 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "indexName": "Consumer Durables",
         "color": "#6366f1",
         "symbols": [
-            "DIXON.NS", "KAYNES.NS", "AMBER.NS", "VOLTAS.NS", "HAVELLS.NS", "POLYCAB.NS", "CROMPTON.NS"
+            "DIXON.NS", "AMBER.NS", "VOLTAS.NS", "HAVELLS.NS", "POLYCAB.NS", "CROMPTON.NS", "BLUESTARCO.NS"
         ],
     },
     "Hotels & Hospitality": {
@@ -183,6 +185,15 @@ SECTORS_MAP: dict[str, dict[str, Any]] = {
         "color": "#ec4899",
         "symbols": [
             "TRENT.NS", "DMART.NS", "ETERNAL.NS", "NYKAA.NS", "ABFRL.NS", "VMART.NS", "SHOPERSTOP.NS", "BATAINDIA.NS", "ADANIENT.NS"
+        ],
+    },
+    "Data Centers & AI Cloud Infra": {
+        "index": "^CNXIT",
+        "indexName": "Data Center & AI Infra",
+        "color": "#06b6d4",
+        "symbols": [
+            "NETWEB.NS", "E2E.NS", "ANANTRAJ.NS", "SCHNEIDER.NS", "KAYNES.NS",
+            "CYIENTDLM.NS", "BBOX.NS", "TATACOMM.NS", "AURIONPRO.NS", "TECHNOE.NS", "STLTECH.NS", "DLINKINDIA.NS"
         ],
     },
 }
@@ -230,11 +241,188 @@ COMPANY_NAMES_CACHE: dict[str, str] = {
     "NYKAA.NS": "Nykaa (FSN E-Commerce)", "ABFRL.NS": "Aditya Birla Fashion & Retail", "VMART.NS": "V-Mart Retail",
     "SHOPERSTOP.NS": "Shoppers Stop", "BATAINDIA.NS": "Bata India", "ADANIENT.NS": "Adani Enterprises",
     "INDHOTEL.NS": "Indian Hotels (Taj)", "DIXON.NS": "Dixon Tech", "BHARTIARTL.NS": "Bharti Airtel",
+    "CASTROLIND.NS": "Castrol India", "BLUESTARCO.NS": "Blue Star Ltd",
+    "NETWEB.NS": "Netweb Technologies (AI Servers & HPC)",
+    "E2E.NS": "E2E Networks (AI Cloud & GPU)",
+    "ANANTRAJ.NS": "Anant Raj (Data Centers)",
+    "SCHNEIDER.NS": "Schneider Electric (Data Center Power)",
+    "KAYNES.NS": "Kaynes Tech (AI Compute & Boards)",
+    "CYIENTDLM.NS": "Cyient DLM (Data Center Electronics)",
+    "BBOX.NS": "Black Box (Data Center IT & Cabling)",
+    "TATACOMM.NS": "Tata Communications (Cloud & Data Centers)",
+    "AURIONPRO.NS": "Aurionpro Solutions (Tier-3/4 DC Build)",
+    "TECHNOE.NS": "Techno Electric (Hyperscale DC EPC)",
+    "STLTECH.NS": "Sterlite Tech (DC Optical Interconnects)",
+    "DLINKINDIA.NS": "D-Link India (DC Networking & Switches)",
 }
+
+CUSTOM_SECTORS_FILE = Path(__file__).resolve().parent.parent / "data" / "custom_sectors.json"
+
+def _load_custom_sectors() -> dict[str, list[str]]:
+    if not CUSTOM_SECTORS_FILE.exists():
+        return {}
+    try:
+        with open(CUSTOM_SECTORS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def _save_custom_sectors(data: dict[str, list[str]]) -> None:
+    try:
+        CUSTOM_SECTORS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(CUSTOM_SECTORS_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+    except Exception as exc:
+        print(f"[Warning] Failed to save custom sectors: {exc}")
+
+# Merge persisted custom stocks into SECTORS_MAP on startup
+try:
+    for _sec, _syms in _load_custom_sectors().items():
+        if _sec in SECTORS_MAP:
+            for _s in _syms:
+                if _s not in SECTORS_MAP[_sec]["symbols"]:
+                    SECTORS_MAP[_sec]["symbols"].append(_s)
+        else:
+            SECTORS_MAP[_sec] = {
+                "index": "^NSEI",
+                "indexName": _sec,
+                "color": "#38bdf8",
+                "symbols": _syms,
+            }
+except Exception as _e:
+    print(f"[Warning] Error loading custom sectors: {_e}")
+
+def add_stock_to_sector(symbol: str, sector_name: str, name: Optional[str] = None) -> bool:
+    global _HEATMAP_CACHE
+    sym = symbol.strip().upper()
+    if not sym:
+        return False
+    if not (sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^")):
+        sym = f"{sym}.NS"
+    
+    target_sector = None
+    for sec in SECTORS_MAP:
+        if sec.lower() == sector_name.lower():
+            target_sector = sec
+            break
+    if not target_sector:
+        target_sector = sector_name
+        SECTORS_MAP[target_sector] = {
+            "index": "^NSEI",
+            "indexName": target_sector,
+            "color": "#38bdf8",
+            "symbols": []
+        }
+    
+    if sym not in SECTORS_MAP[target_sector]["symbols"]:
+        SECTORS_MAP[target_sector]["symbols"].append(sym)
+    
+    if name:
+        COMPANY_NAMES_CACHE[sym] = name
+    elif sym not in COMPANY_NAMES_CACHE:
+        COMPANY_NAMES_CACHE[sym] = sym.replace(".NS", "").replace(".BO", "")
+        
+    custom = _load_custom_sectors()
+    if target_sector not in custom:
+        custom[target_sector] = []
+    if sym not in custom[target_sector]:
+        custom[target_sector].append(sym)
+    _save_custom_sectors(custom)
+    
+    _HEATMAP_CACHE.clear()
+    return True
+
+def remove_stock_from_sector(symbol: str, sector_name: Optional[str] = None) -> bool:
+    global _HEATMAP_CACHE
+    sym = symbol.strip().upper()
+    removed = False
+    
+    for sec, sdata in SECTORS_MAP.items():
+        if sector_name and sec.lower() != sector_name.lower():
+            continue
+        if sym in sdata["symbols"]:
+            sdata["symbols"].remove(sym)
+            removed = True
+            
+    custom = _load_custom_sectors()
+    for sec in list(custom.keys()):
+        if sector_name and sec.lower() != sector_name.lower():
+            continue
+        if sym in custom[sec]:
+            custom[sec].remove(sym)
+            if not custom[sec]:
+                del custom[sec]
+            removed = True
+    _save_custom_sectors(custom)
+    
+    _HEATMAP_CACHE.clear()
+    return removed
+
+def reset_custom_sector_stocks() -> bool:
+    global _HEATMAP_CACHE
+    if CUSTOM_SECTORS_FILE.exists():
+        try:
+            CUSTOM_SECTORS_FILE.unlink()
+        except Exception:
+            pass
+    _HEATMAP_CACHE.clear()
+    return True
 
 _HEATMAP_CACHE: dict[str, Any] = {}
 _CACHE_TIME: dict[str, float] = {}
 CACHE_TTL_SECONDS = 120  # 2 minutes cache
+
+_PREV_CLOSE_CACHE: dict[str, float] = {}
+_PREV_CLOSE_CACHE_DATE: Optional[str] = None
+
+
+def _get_previous_closes(symbols: list[str]) -> dict[str, float]:
+    """Fetch and cache previous trading day close prices across sector symbols."""
+    global _PREV_CLOSE_CACHE, _PREV_CLOSE_CACHE_DATE
+    today_str = datetime.now().strftime("%Y-%m-%d")
+
+    missing = [s for s in symbols if s not in _PREV_CLOSE_CACHE]
+    if _PREV_CLOSE_CACHE_DATE == today_str and not missing:
+        return _PREV_CLOSE_CACHE
+
+    symbols_to_fetch = symbols if _PREV_CLOSE_CACHE_DATE != today_str else missing
+    if not symbols_to_fetch:
+        return _PREV_CLOSE_CACHE
+
+    try:
+        daily_df = yf.download(
+            tickers=" ".join(symbols_to_fetch),
+            period="5d",
+            interval="1d",
+            progress=False,
+            auto_adjust=False,
+        )
+        if not daily_df.empty and "Close" in daily_df:
+            closes_df = daily_df["Close"]
+            if _PREV_CLOSE_CACHE_DATE != today_str:
+                _PREV_CLOSE_CACHE.clear()
+                _PREV_CLOSE_CACHE_DATE = today_str
+
+            for sym in symbols_to_fetch:
+                try:
+                    if sym in closes_df:
+                        sc = closes_df[sym].dropna()
+                    else:
+                        sc = pd.Series(dtype=float)
+                    if len(sc) >= 2:
+                        last_date = sc.index[-1].strftime("%Y-%m-%d")
+                        if last_date >= today_str:
+                            _PREV_CLOSE_CACHE[sym] = float(sc.iloc[-2])
+                        else:
+                            _PREV_CLOSE_CACHE[sym] = float(sc.iloc[-1])
+                    elif len(sc) == 1:
+                        _PREV_CLOSE_CACHE[sym] = float(sc.iloc[-1])
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    return _PREV_CLOSE_CACHE
 
 
 def _clean_float(val: Any) -> Optional[float]:
@@ -268,15 +456,27 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
 
     unique_symbols = list(set(all_symbols + index_symbols))
 
-    # Determine yfinance period according to selected timeframe
-    yf_period = "5d" if time_period == "1d" else "1mo" if time_period == "5d" else "3mo"
-
     # Fast batch download via yfinance
+    # For 1d timeframe: Fetch true full-day 1-minute intraday stream (all 375 one-minute trading session candles)
+    if time_period == "1d":
+        yf_period = "1d"
+        yf_interval = "1m"
+    elif time_period == "5d":
+        yf_period = "5d"
+        yf_interval = "15m"
+    else:  # "1mo"
+        yf_period = "1mo"
+        yf_interval = "1d"
+
+    prev_closes_map: dict[str, float] = {}
+    if time_period == "1d":
+        prev_closes_map = _get_previous_closes(unique_symbols)
+
     try:
         batch_df = yf.download(
             tickers=" ".join(unique_symbols),
             period=yf_period,
-            interval="1d",
+            interval=yf_interval,
             progress=False,
             auto_adjust=False,
         )
@@ -297,18 +497,29 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                 if sym in close_df:
                     closes = close_df[sym].dropna()
                 else:
-                    closes = pd.Series()
+                    closes = pd.Series(dtype=float)
+
+                if open_df is not None and sym in open_df and not open_df[sym].dropna().empty:
+                    session_open = _clean_float(open_df[sym].dropna().iloc[0])
+                else:
+                    session_open = _clean_float(closes.iloc[0]) if not closes.empty else None
+
+                prev_close = prev_closes_map.get(sym)
 
                 if len(closes) >= 2:
                     current_price = _clean_float(closes.iloc[-1])
                     if time_period == "1d":
-                        base_price = _clean_float(closes.iloc[-2])
+                        # Standard 1D change: compare against previous trading day close
+                        if prev_close and prev_close > 0:
+                            base_price = prev_close
+                        elif session_open and session_open > 0:
+                            base_price = session_open
+                        else:
+                            base_price = _clean_float(closes.iloc[0])
                     elif time_period == "5d":
-                        lookback_idx = max(0, len(closes) - 6)
-                        base_price = _clean_float(closes.iloc[lookback_idx])
+                        base_price = _clean_float(closes.iloc[0])
                     else:  # "1mo"
-                        lookback_idx = max(0, len(closes) - 22)
-                        base_price = _clean_float(closes.iloc[lookback_idx])
+                        base_price = _clean_float(closes.iloc[0])
 
                     if current_price and base_price and base_price > 0:
                         change = current_price - base_price
@@ -317,7 +528,7 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                         change = 0.0
                         pct_change = 0.0
 
-                    # Standardized Price (Z-Score from stockanalyzer: (P - mean) / std)
+                    # Standardized Price (Z-Score: (P - mean) / std)
                     mean_val = float(closes.mean())
                     std_val = float(closes.std())
                     if std_val > 1e-6:
@@ -332,8 +543,13 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                         normalized_price = 100.0
                 elif len(closes) == 1:
                     current_price = _clean_float(closes.iloc[-1])
-                    change = 0.0
-                    pct_change = 0.0
+                    base_price = prev_close or session_open
+                    if current_price and base_price and base_price > 0:
+                        change = current_price - base_price
+                        pct_change = (change / base_price) * 100.0
+                    else:
+                        change = 0.0
+                        pct_change = 0.0
                     standardized_score = 0.0
                     normalized_price = 100.0
                 else:
@@ -345,28 +561,21 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
 
                 # Period high and low
                 if high_df is not None and sym in high_df and not high_df[sym].dropna().empty:
-                    high_series = high_df[sym].dropna()
-                    if time_period == "1d":
-                        day_high = _clean_float(high_series.iloc[-1])
-                    elif time_period == "5d":
-                        day_high = _clean_float(high_series.iloc[-6:].max())
-                    else:
-                        day_high = _clean_float(high_series.iloc[-22:].max())
+                    day_high = _clean_float(high_df[sym].dropna().max())
                 else:
                     day_high = current_price
 
                 if low_df is not None and sym in low_df and not low_df[sym].dropna().empty:
-                    low_series = low_df[sym].dropna()
-                    if time_period == "1d":
-                        day_low = _clean_float(low_series.iloc[-1])
-                    elif time_period == "5d":
-                        day_low = _clean_float(low_series.iloc[-6:].min())
-                    else:
-                        day_low = _clean_float(low_series.iloc[-22:].min())
+                    day_low = _clean_float(low_df[sym].dropna().min())
                 else:
                     day_low = current_price
 
-                vol = int(vol_df[sym].dropna().iloc[-1]) if vol_df is not None and sym in vol_df and not vol_df[sym].dropna().empty else 0
+                vol = int(vol_df[sym].dropna().sum()) if vol_df is not None and sym in vol_df and not vol_df[sym].dropna().empty else 0
+
+                # Full-day 1-minute real-time intraday price series (all 1m ticks)
+                sparkline_pts = [_clean_float(p) for p in closes.tolist() if _clean_float(p) is not None]
+                if not sparkline_pts and current_price:
+                    sparkline_pts = [current_price]
 
                 stock_metrics[sym] = {
                     "symbol": sym,
@@ -374,11 +583,14 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                     "price": current_price or 0.0,
                     "change": _clean_float(change) or 0.0,
                     "changePercent": _clean_float(pct_change) or 0.0,
+                    "openPrice": session_open,
+                    "previousClose": _clean_float(prev_close),
                     "standardizedPrice": standardized_score,
                     "normalizedPrice": normalized_price,
                     "dayHigh": day_high or current_price,
                     "dayLow": day_low or current_price,
                     "volume": vol,
+                    "sparkline": sparkline_pts,
                 }
             except Exception:
                 continue
@@ -415,11 +627,14 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                     "price": m["price"],
                     "change": m["change"],
                     "changePercent": cp,
+                    "openPrice": m.get("openPrice"),
+                    "previousClose": m.get("previousClose"),
                     "standardizedPrice": sp,
                     "normalizedPrice": m.get("normalizedPrice", 100.0),
                     "dayHigh": m["dayHigh"],
                     "dayLow": m["dayLow"],
                     "volume": m["volume"],
+                    "sparkline": m.get("sparkline", []),
                     "currency": "INR",
                 }
                 items.append(item_data)
@@ -471,7 +686,11 @@ def get_sector_timeseries(sector_name: str = "Banking & Financials", period: str
         sector_name = list(SECTORS_MAP.keys())[1]
         sec_info = SECTORS_MAP[sector_name]
 
-    symbols = sec_info["symbols"]
+    symbols = list(sec_info["symbols"])
+    index_symbol = sec_info.get("index")
+    if index_symbol and index_symbol not in symbols:
+        symbols = [index_symbol] + symbols
+
     interval = "5m" if period == "1d" else "15m" if period == "5d" else "1d"
 
     try:
@@ -486,49 +705,90 @@ def get_sector_timeseries(sector_name: str = "Banking & Financials", period: str
         df = pd.DataFrame()
 
     if df.empty or "Close" not in df:
-        return {"sector": sector_name, "period": period, "timestamps": [], "series": []}
+        return {"sector": sector_name, "period": period, "timestamps": [], "isoDates": [], "series": []}
 
     close_df = df["Close"]
     if isinstance(close_df, pd.Series):
         close_df = close_df.to_frame()
 
-    # Apply StandardScaler exactly matching Django stockanalyzer plot_stocks()
+    # Timezone conversion and market session filtering matching Django stockanalyzer plot_stocks()
+    try:
+        if close_df.index.tz is not None:
+            close_df.index = close_df.index.tz_convert("Asia/Kolkata")
+        else:
+            close_df.index = close_df.index.tz_localize("UTC").tz_convert("Asia/Kolkata")
+    except Exception:
+        pass
+
+    close_df = close_df.ffill().bfill()
+
+    if period == "1d":
+        try:
+            # Resample 5T and filter 09:15 to 15:30 IST session
+            close_df = close_df.resample("5min").ffill()
+            close_df = close_df.between_time("09:15", "15:30")
+        except Exception:
+            pass
+
+    # Apply StandardScaler Z-scores exactly matching Django plot_stocks()
     try:
         from sklearn.preprocessing import StandardScaler
         scaler = StandardScaler()
         scaled_array = scaler.fit_transform(close_df)
         scaled_df = pd.DataFrame(scaled_array, index=close_df.index, columns=close_df.columns)
     except Exception:
-        scaled_df = (close_df - close_df.mean()) / close_df.std().replace(0, 1)
+        stds = close_df.std(ddof=0).replace(0, 1)
+        scaled_df = (close_df - close_df.mean()) / stds
 
     timestamps = []
+    iso_dates = []
     for idx in close_df.index:
         ts = pd.Timestamp(idx)
         fmt = "%H:%M" if period == "1d" else "%b %d" if period in ["5d", "1mo"] else "%b %Y"
         timestamps.append(ts.strftime(fmt))
+        iso_dates.append(ts.strftime("%Y-%m-%d %H:%M:%S"))
 
     series = []
+    # Plotly default qualitative color sequence (px.colors.qualitative.Plotly)
     palette = [
-        "#38bdf8", "#22c55e", "#f59e0b", "#ec4899", "#a855f7",
-        "#14b8a6", "#ef4444", "#8b5cf6", "#eab308", "#06b6d4",
-        "#f97316", "#84cc16", "#6366f1", "#d946ef", "#0ea5e9"
+        "#636EFA",  # Blue (e.g., ^NSEBANK)
+        "#EF553B",  # Red (e.g., HDFCBANK)
+        "#00CC96",  # Teal/Green (e.g., ICICIBANK)
+        "#AB63FA",  # Purple (e.g., SBIN)
+        "#FFA15A",  # Orange (e.g., AXISBANK)
+        "#19D3F3",  # Cyan (e.g., KOTAKBANK)
+        "#FF6692",  # Pink (e.g., BANKBARODA)
+        "#B6E880",  # Lime (e.g., PNB)
+        "#FF97FF",  # Lavender/Magenta (e.g., IOB)
+        "#FECB52",  # Gold (e.g., INDUSINDBK)
+        "#1F77B4",
+        "#FF7F0E",
     ]
 
+    prefix = "Bank" if "Bank" in sector_name else sector_name.split()[0]
+
     for i, sym in enumerate(symbols):
-        if sym in scaled_df:
+        if sym in scaled_df and sym in close_df:
             col_std = scaled_df[sym].dropna()
             col_raw = close_df[sym].dropna()
-            if not col_std.empty:
+            if not col_std.empty and not col_raw.empty:
                 std_series = [round(float(val), 2) for val in col_std]
-                raw_series = [round(float(val), 2) for val in col_raw] if not col_raw.empty else []
+                raw_series = [round(float(val), 2) for val in col_raw]
+                
+                # Percentage return from first candle
+                base_p = float(col_raw.iloc[0]) if float(col_raw.iloc[0]) > 0 else 1.0
+                pct_series = [round(((float(p) - base_p) / base_p) * 100.0, 2) for p in col_raw]
 
                 series.append({
                     "symbol": sym,
+                    "legendName": f"{prefix} - {sym}",
                     "shortSymbol": sym.replace(".NS", "").replace(".BO", "").replace("^", ""),
                     "name": COMPANY_NAMES_CACHE.get(sym, sym),
                     "color": palette[i % len(palette)],
-                    "currentReturn": std_series[-1] if std_series else 0.0,
-                    "data": std_series,
+                    "currentReturn": pct_series[-1] if pct_series else 0.0,
+                    "currentPrice": raw_series[-1] if raw_series else 0.0,
+                    "data": pct_series,
+                    "stdData": std_series,
                     "rawPrices": raw_series,
                 })
 
@@ -537,6 +797,7 @@ def get_sector_timeseries(sector_name: str = "Banking & Financials", period: str
         "indexSymbol": sec_info.get("index"),
         "period": period,
         "timestamps": timestamps,
+        "isoDates": iso_dates,
         "series": series,
     }
 
@@ -553,7 +814,7 @@ def get_live_market_grid(sector_name: str = "Banking & Financials") -> dict[str,
         data = yf.download(
             tickers=" ".join(symbols),
             period="1d",
-            interval="5m",
+            interval="1m",
             progress=False,
             auto_adjust=False,
             group_by="ticker",

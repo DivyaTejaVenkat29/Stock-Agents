@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AppSidebar from "@/components/AppSidebar";
 import Navbar from "@/components/Navbar";
+import TerminalCommandPalette from "@/components/TerminalCommandPalette";
 import type { Scenario, ScenarioMode } from "@/lib/types";
 
 interface AppShellProps {
@@ -77,6 +78,9 @@ export default function AppShell({
           {children}
         </main>
       </div>
+
+      {/* Global Bloomberg-Style Command Palette (Ctrl+K) */}
+      <TerminalCommandPalette />
     </div>
   );
 }

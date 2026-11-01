@@ -28,10 +28,29 @@ GLOBAL_MACRO_FEEDS = [
     },
 ]
 
+# Domestic Indian Macro, Fiscal Policy & Regulatory RSS Feeds
+DOMESTIC_MACRO_FEEDS = [
+    {
+        "id": "et_economy_policy",
+        "name": "Economic Times Policy & Economy",
+        "url": "https://economictimes.indiatimes.com/news/economy/policy/rssfeeds/13358319.cms",
+    },
+    {
+        "id": "livemint_policy",
+        "name": "LiveMint Domestic Policy",
+        "url": "https://www.livemint.com/rss/politics",
+    },
+    {
+        "id": "google_news_india_policy",
+        "name": "Google News India Fiscal & Tax Policy",
+        "url": "https://news.google.com/rss/search?q=(LTCG+OR+STT+OR+%22Finance+Minister%22+OR+%22Nirmala+Sitharaman%22+OR+%22Union+Budget%22+OR+%22GST+Council%22+OR+%22RBI+MPC%22)+when:3d&hl=en-IN&gl=IN&ceid=IN:en",
+    },
+]
+
 
 @dataclass
 class GlobalMacroRegime:
-    """Represents the real-time global macroeconomic climate for Indian equity trading."""
+    """Represents the real-time global & domestic macroeconomic climate for Indian equity trading."""
     macro_score: float  # Range: -1.0 (Extreme Risk-Off) to +1.0 (Strong Risk-On)
     regime_label: str   # STRONG_BULLISH, MILD_BULLISH, NEUTRAL, MILD_BEARISH, STRONG_BEARISH
     us_market_change_pct: float  # Avg change of S&P500 & Nasdaq
@@ -39,8 +58,11 @@ class GlobalMacroRegime:
     crude_oil_change_pct: float  # 24h Brent change % (Higher crude is negative for India)
     dxy_change_pct: float        # US Dollar Index 24h change % (Higher USD is negative for FII flows)
     us_10y_yield: float          # US 10-Yr Treasury Yield %
-    macro_summary: str           # 2-3 sentence executive synthesis of global forces
+    macro_summary: str           # 2-3 sentence executive synthesis of global & domestic forces
+    domestic_policy_score: float = 0.0  # Domestic fiscal/tax/regulatory policy catalyst score
+    domestic_policy_summary: str = ""   # Synthesis of domestic government/FM/RBI announcements
     key_global_headlines: list[str] = field(default_factory=list)
+    key_domestic_headlines: list[str] = field(default_factory=list)
     updated_at: datetime = field(default_factory=datetime.utcnow)
 
     def to_dict(self) -> dict[str, Any]:
@@ -52,8 +74,11 @@ class GlobalMacroRegime:
             "crude_oil_change_pct": round(self.crude_oil_change_pct, 2),
             "dxy_change_pct": round(self.dxy_change_pct, 2),
             "us_10y_yield": round(self.us_10y_yield, 2),
+            "domestic_policy_score": round(self.domestic_policy_score, 2),
+            "domestic_policy_summary": self.domestic_policy_summary,
             "macro_summary": self.macro_summary,
             "key_global_headlines": self.key_global_headlines[:5],
+            "key_domestic_headlines": self.key_domestic_headlines[:5],
             "updated_at": self.updated_at.isoformat(),
         }
 
@@ -135,10 +160,14 @@ class GlobalMacroScraper:
         except Exception as e:
             logger.warning(f"Error fetching global macro tickers: {e}")
 
-        # 2. Ingest Global Macro News Headlines
+        # 2. Ingest Global and Domestic Macro News Headlines
         global_headlines = self._fetch_global_macro_headlines()
+        domestic_headlines = self._fetch_domestic_macro_headlines()
 
-        # 3. Compute Composite Macro Regime Score for Indian Markets
+        # 3. Analyze Domestic Fiscal & Economic Policy Catalysts (FM, Budget, LTCG, STT, RBI)
+        domestic_score, domestic_summary = self._analyze_domestic_policy_catalysts(domestic_headlines)
+
+        # 4. Compute Composite Macro Regime Score for Indian Markets
         # US Equity Momentum: +1.0% US Gain -> +0.35 Score
         us_avg_pct = (sp500_pct + nasdaq_pct) / 2.0
         us_score = max(-1.0, min(1.0, us_avg_pct / 1.5)) * 0.40
@@ -156,7 +185,18 @@ class GlobalMacroScraper:
         elif us10y_yield < 4.00:
             yield_score = +0.10
 
-        composite_score = round(us_score + crude_score + dxy_score + yield_score, 2)
+        external_score = round(us_score + crude_score + dxy_score + yield_score, 2)
+
+        # Blend Domestic Policy Catalyst with Global External Cues
+        if abs(domestic_score) > 0.05:
+            # Domestic fiscal/regulatory policy carries 50% weight in sovereign Dalal Street sentiment
+            composite_score = round(0.50 * external_score + 0.50 * domestic_score, 2)
+            # If domestic government catalyst is strongly bullish (e.g., LTCG/STT tax review), ensure regime cannot stay bearish
+            if domestic_score >= 0.45 and composite_score < 0.20:
+                composite_score = 0.30
+        else:
+            composite_score = external_score
+
         composite_score = max(-1.0, min(1.0, composite_score))
 
         # Regime Categorization
@@ -173,10 +213,13 @@ class GlobalMacroScraper:
 
         # Generate Human-Readable Synthesis
         summary_parts = []
+        if domestic_summary:
+            summary_parts.append(f"🏛️ Domestic Policy: {domestic_summary}")
+
         if us_avg_pct >= 0.5:
             summary_parts.append(f"US markets closed positive (+{us_avg_pct:.2f}%) providing strong global risk-on tailwinds.")
         elif us_avg_pct <= -0.5:
-            summary_parts.append(f"US markets fell ({us_avg_pct:.2f}%) creating broad risk-off pre-market pressure.")
+            summary_parts.append(f"US markets fell ({us_avg_pct:.2f}%) creating global risk-off pressure.")
         else:
             summary_parts.append(f"US markets traded flat ({us_avg_pct:+.2f}%).")
 
@@ -201,7 +244,10 @@ class GlobalMacroScraper:
             dxy_change_pct=dxy_pct,
             us_10y_yield=us10y_yield,
             macro_summary=macro_summary,
+            domestic_policy_score=domestic_score,
+            domestic_policy_summary=domestic_summary,
             key_global_headlines=global_headlines,
+            key_domestic_headlines=domestic_headlines,
             updated_at=now,
         )
 
@@ -223,6 +269,65 @@ class GlobalMacroScraper:
             except Exception as e:
                 logger.debug(f"Failed to parse macro feed {feed_info['name']}: {e}")
         return headlines[:8]
+
+    def _fetch_domestic_macro_headlines(self) -> list[str]:
+        """Scrape real-time Indian domestic economic, fiscal and tax policy headlines."""
+        headlines = []
+        for feed_info in DOMESTIC_MACRO_FEEDS:
+            try:
+                parsed = feedparser.parse(feed_info["url"])
+                for entry in parsed.entries[:5]:
+                    title = getattr(entry, "title", "").strip()
+                    if title and title not in headlines and len(title) > 15:
+                        headlines.append(title)
+            except Exception as e:
+                logger.debug(f"Failed to parse domestic policy feed {feed_info['name']}: {e}")
+        return headlines[:10]
+
+    def _analyze_domestic_policy_catalysts(self, headlines: list[str]) -> tuple[float, str]:
+        """
+        Evaluate domestic Indian policy headlines for systemic macro catalysts (LTCG, STT, Budget, GST, RBI).
+        Returns: (domestic_score: float, summary: str)
+        """
+        import re
+        if not headlines:
+            return 0.0, ""
+
+        score = 0.0
+        reasons = []
+
+        bullish_patterns = [
+            (r"(?i)\b(ltcg|stt|securities transaction tax|capital gains?)\b.*\b(hear views|review|revisit|relief|cut|rationali[sz]e|concession|ease|ease burden)\b", 0.70, "FM/Govt review on LTCG/STT taxes sparks broad market risk-on sentiment"),
+            (r"(?i)\b(hear views|review|revisit|relief|cut|rationali[sz]e|concession|ease)\b.*\b(ltcg|stt|securities transaction tax|capital gains?)\b", 0.70, "FM/Govt review on LTCG/STT taxes sparks broad market risk-on sentiment"),
+            (r"(?i)\b(budget|fm|finance minister|sitharaman|govt)\b.*\b(tax cut|rebate|relief|capex surge|growth stimulus|incentive)\b", 0.50, "Fiscal stimulus/tax relief announced by Finance Ministry"),
+            (r"(?i)\b(rbi|mpc|repo rate)\b.*\b(cut|reduction|easing|rate pause|liquidity infusion)\b", 0.45, "Monetary policy easing/liquidity tailwinds from RBI"),
+            (r"(?i)\b(gst council|gst rate)\b.*\b(cut|reduction|relief|rationalization)\b", 0.40, "GST tax rationalization boosting corporate profit margins"),
+            (r"(?i)\b(pli scheme|manufacturing capex|infrastructure capex)\b.*\b(approval|expansion|boost)\b", 0.35, "Govt capex and PLI expansion driving capital expenditure"),
+        ]
+
+        bearish_patterns = [
+            (r"(?i)\b(hike|raise|increase|stricter|clampdown|curbs?|ban)\b.*\b(ltcg|stt|f&o|derivatives|capital gains?|margin)\b", -0.65, "Regulatory/tax tightening or F&O curbs impacting market liquidity"),
+            (r"(?i)\b(windfall tax|customs duty hike|tariff)\b.*\b(increase|imposed|hiked)\b", -0.40, "Regulatory tax burden or tariff escalation"),
+            (r"(?i)\b(rbi|mpc|repo rate)\b.*\b(hike|rate increase|hawkish tightening)\b", -0.45, "Monetary tightening/liquidity drain by RBI"),
+        ]
+
+        for text in headlines:
+            for pat, delta, explanation in bullish_patterns:
+                if re.search(pat, text):
+                    score = max(score, delta)
+                    if explanation not in reasons:
+                        reasons.append(f"{explanation} (Headline: \"{text[:75]}...\")")
+                    break
+
+            for pat, delta, explanation in bearish_patterns:
+                if re.search(pat, text):
+                    score = min(score, delta)
+                    if explanation not in reasons:
+                        reasons.append(f"{explanation} (Headline: \"{text[:75]}...\")")
+                    break
+
+        summary = " | ".join(reasons) if reasons else ""
+        return round(score, 2), summary
 
 
 # Global singleton instance

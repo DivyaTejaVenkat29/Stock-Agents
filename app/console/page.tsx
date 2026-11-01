@@ -32,8 +32,9 @@ import {
   Zap,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+import PageFilterBar from "@/components/filters/PageFilterBar";
+import FilterPillGroup from "@/components/filters/FilterPillGroup";
+import { getApiBase } from "@/lib/apiConfig";
 
 interface ConsoleSummary {
   gross_realized_pnl: number;
@@ -92,6 +93,20 @@ interface EquityPoint {
   trades_count: number;
 }
 
+interface StrategyMetrics {
+  trades: number;
+  wins: number;
+  win_rate_pct: number;
+  gross_pnl: number;
+  charges: number;
+  net_pnl: number;
+}
+
+interface StrategyBreakdown {
+  v_shape: StrategyMetrics;
+  news_sentiment: StrategyMetrics;
+}
+
 interface SymbolBreakdown {
   symbol: string;
   company_name: string;
@@ -104,6 +119,9 @@ interface SymbolBreakdown {
   charges: number;
   net_pnl: number;
   turnover: number;
+  v_shape_trades?: number;
+  news_trades?: number;
+  primary_strategy?: string;
 }
 
 interface AvailableMonth {
@@ -150,10 +168,14 @@ interface TradebookItem {
   catalyst_headline: string | null;
   catalyst_sentiment: number;
   created_at: string;
+  is_v_shape?: boolean;
+  strategy_type?: string;
+  strategy_label?: string;
 }
 
 export default function ZerodhaConsolePage() {
   const router = useRouter();
+  const API_BASE = getApiBase();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -166,6 +188,10 @@ export default function ZerodhaConsolePage() {
   const [selectedDayFilter, setSelectedDayFilter] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"calendar" | "tradebook" | "analytics">("calendar");
 
+  // Strategy Separation Filters
+  const [strategyFilter, setStrategyFilter] = useState<"ALL" | "V_SHAPE" | "NEWS">("ALL");
+  const [symbolStrategyFilter, setSymbolStrategyFilter] = useState<"ALL" | "V_SHAPE" | "NEWS">("ALL");
+
   // Tradebook Table Filters
   const [tradeSearch, setTradeSearch] = useState("");
   const [sideFilter, setSideFilter] = useState<"ALL" | "BUY" | "SHORT">("ALL");
@@ -176,6 +202,7 @@ export default function ZerodhaConsolePage() {
 
   // Overview Data
   const [summary, setSummary] = useState<ConsoleSummary | null>(null);
+  const [strategyBreakdown, setStrategyBreakdown] = useState<StrategyBreakdown | null>(null);
   const [chargesBreakdown, setChargesBreakdown] = useState<ChargesBreakdown | null>(null);
   const [dailyHeatmap, setDailyHeatmap] = useState<DailyHeatmapDay[]>([]);
   const [equityCurve, setEquityCurve] = useState<EquityPoint[]>([]);
@@ -197,6 +224,7 @@ export default function ZerodhaConsolePage() {
       if (!res.ok) throw new Error("Failed to fetch Zerodha Console overview");
       const data = await res.json();
       setSummary(data.summary);
+      setStrategyBreakdown(data.strategy_breakdown || null);
       setChargesBreakdown(data.charges_breakdown);
       setDailyHeatmap(data.daily_heatmap || []);
       setEquityCurve(data.equity_curve || []);
@@ -264,6 +292,8 @@ export default function ZerodhaConsolePage() {
   // Filtered tradebook rows
   const filteredTrades = useMemo(() => {
     return tradebook.filter((t) => {
+      if (strategyFilter === "V_SHAPE" && !t.is_v_shape) return false;
+      if (strategyFilter === "NEWS" && t.is_v_shape) return false;
       if (sideFilter !== "ALL" && t.side !== sideFilter) return false;
       if (outcomeFilter === "PROFIT" && t.gross_pnl <= 0) return false;
       if (outcomeFilter === "LOSS" && t.gross_pnl >= 0) return false;
@@ -274,12 +304,22 @@ export default function ZerodhaConsolePage() {
           t.company_name.toLowerCase().includes(q) ||
           t.trade_ref.toLowerCase().includes(q) ||
           t.exit_reason.toLowerCase().includes(q) ||
+          (t.strategy_label && t.strategy_label.toLowerCase().includes(q)) ||
           (t.catalyst_headline && t.catalyst_headline.toLowerCase().includes(q))
         );
       }
       return true;
     });
-  }, [tradebook, sideFilter, outcomeFilter, tradeSearch]);
+  }, [tradebook, strategyFilter, sideFilter, outcomeFilter, tradeSearch]);
+
+  // Filtered symbol breakdown
+  const filteredSymbols = useMemo(() => {
+    return symbolBreakdown.filter((s) => {
+      if (symbolStrategyFilter === "V_SHAPE" && (s.v_shape_trades || 0) === 0) return false;
+      if (symbolStrategyFilter === "NEWS" && (s.news_trades || 0) === 0) return false;
+      return true;
+    });
+  }, [symbolBreakdown, symbolStrategyFilter]);
 
   // CSV Export handler
   const handleDownloadCSV = () => {
@@ -588,6 +628,159 @@ export default function ZerodhaConsolePage() {
         </div>
 
         {/* =================================================================== */}
+        {/* 🌟 2.5 Strategy Separation: V-Shape Pattern vs News Sentiment      */}
+        {/* =================================================================== */}
+        {strategyBreakdown && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 font-mono">
+            {/* V-Shape Pattern Orders Card */}
+            <div
+              className={`rounded-xl border p-4 transition-all ${
+                strategyFilter === "V_SHAPE"
+                  ? "border-amber-500/60 bg-amber-950/20 shadow-md shadow-amber-500/10"
+                  : "border-border bg-surface-1 hover:border-amber-500/30"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400">
+                    <Zap className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      Institutional Apex V-Shape Orders
+                    </h4>
+                    <p className="text-[10px] text-muted-foreground">Technical Neckline & Apex Bottom Reversals</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = strategyFilter === "V_SHAPE" ? "ALL" : "V_SHAPE";
+                    setStrategyFilter(next);
+                    if (next === "V_SHAPE") setActiveTab("tradebook");
+                  }}
+                  className={`text-[10px] font-bold px-2.5 py-1 rounded transition-all cursor-pointer ${
+                    strategyFilter === "V_SHAPE"
+                      ? "bg-amber-500 text-slate-950 shadow-xs"
+                      : "bg-surface-2 text-amber-400 hover:bg-surface-3 border border-amber-500/30"
+                  }`}
+                >
+                  {strategyFilter === "V_SHAPE" ? "✓ Showing V-Shape Only" : "Isolate V-Shape Orders"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-border/40 text-center">
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Orders</div>
+                  <div className="text-sm font-bold text-foreground">
+                    {strategyBreakdown.v_shape.trades}
+                    <span className="text-[10px] text-muted-foreground ml-1 font-normal">
+                      ({strategyBreakdown.v_shape.wins}W)
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Win Rate</div>
+                  <div className="text-sm font-bold text-foreground">
+                    {strategyBreakdown.v_shape.win_rate_pct.toFixed(0)}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Charges</div>
+                  <div className="text-sm font-bold text-muted-foreground">
+                    ₹{strategyBreakdown.v_shape.charges.toFixed(0)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Net P&L</div>
+                  <div
+                    className={`text-sm font-black ${
+                      strategyBreakdown.v_shape.net_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {strategyBreakdown.v_shape.net_pnl >= 0 ? "+" : ""}₹
+                    {strategyBreakdown.v_shape.net_pnl.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* News Sentiment Orders Card */}
+            <div
+              className={`rounded-xl border p-4 transition-all ${
+                strategyFilter === "NEWS"
+                  ? "border-sky-500/60 bg-sky-950/20 shadow-md shadow-sky-500/10"
+                  : "border-border bg-surface-1 hover:border-sky-500/30"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/20 text-sky-400">
+                    <FileText className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      News Sentiment Catalyst Orders
+                    </h4>
+                    <p className="text-[10px] text-muted-foreground">NLP Catalyst Ingestion & LLM Alpha Signals</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = strategyFilter === "NEWS" ? "ALL" : "NEWS";
+                    setStrategyFilter(next);
+                    if (next === "NEWS") setActiveTab("tradebook");
+                  }}
+                  className={`text-[10px] font-bold px-2.5 py-1 rounded transition-all cursor-pointer ${
+                    strategyFilter === "NEWS"
+                      ? "bg-sky-500 text-slate-950 shadow-xs"
+                      : "bg-surface-2 text-sky-400 hover:bg-surface-3 border border-sky-500/30"
+                  }`}
+                >
+                  {strategyFilter === "NEWS" ? "✓ Showing News Only" : "Isolate News Orders"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2 mt-3 pt-3 border-t border-border/40 text-center">
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Orders</div>
+                  <div className="text-sm font-bold text-foreground">
+                    {strategyBreakdown.news_sentiment.trades}
+                    <span className="text-[10px] text-muted-foreground ml-1 font-normal">
+                      ({strategyBreakdown.news_sentiment.wins}W)
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Win Rate</div>
+                  <div className="text-sm font-bold text-foreground">
+                    {strategyBreakdown.news_sentiment.win_rate_pct.toFixed(0)}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Charges</div>
+                  <div className="text-sm font-bold text-muted-foreground">
+                    ₹{strategyBreakdown.news_sentiment.charges.toFixed(0)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-muted-foreground">Net P&L</div>
+                  <div
+                    className={`text-sm font-black ${
+                      strategyBreakdown.news_sentiment.net_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {strategyBreakdown.news_sentiment.net_pnl >= 0 ? "+" : ""}₹
+                    {strategyBreakdown.news_sentiment.net_pnl.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
         {/* 🌟 3. Navigation Tabs (Calendar Heatmap, Tradebook, Analytics)     */}
         {/* =================================================================== */}
         <div className="flex items-center gap-1 border-b border-border text-xs font-medium overflow-x-auto">
@@ -819,44 +1012,67 @@ export default function ZerodhaConsolePage() {
                 </p>
               </div>
 
-              {/* Filters */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                  <input
-                    type="text"
-                    placeholder="Search symbol, ref..."
-                    value={tradeSearch}
-                    onChange={(e) => setTradeSearch(e.target.value)}
-                    className="h-8 w-44 sm:w-56 rounded-lg bg-surface-2 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground border border-border focus:outline-hidden focus:border-blue-500 font-mono"
-                  />
-                </div>
-
-                <div className="flex rounded-lg border border-border bg-surface-2 p-0.5 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => setSideFilter("ALL")}
-                    className={`px-2 py-1 rounded ${sideFilter === "ALL" ? "bg-foreground text-background font-bold" : "text-muted-foreground"}`}
-                  >
-                    All
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSideFilter("BUY")}
-                    className={`px-2 py-1 rounded ${sideFilter === "BUY" ? "bg-emerald-500 text-white font-bold" : "text-muted-foreground"}`}
-                  >
-                    BUY
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSideFilter("SHORT")}
-                    className={`px-2 py-1 rounded ${sideFilter === "SHORT" ? "bg-rose-500 text-white font-bold" : "text-muted-foreground"}`}
-                  >
-                    SHORT
-                  </button>
-                </div>
-              </div>
+              {selectedDayFilter && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayFilter(null)}
+                  className="text-xs text-blue-400 hover:underline flex items-center gap-1"
+                >
+                  <X className="h-3 w-3" /> Clear Day Filter ({selectedDayFilter})
+                </button>
+              )}
             </div>
+
+            {/* Page-Specific Filter Bar for Tradebook */}
+            <PageFilterBar
+              badgeCount={filteredTrades.length}
+              badgeLabel={`of ${tradebook.length} trades`}
+              searchValue={tradeSearch}
+              onSearchChange={setTradeSearch}
+              searchPlaceholder="Search symbol, company, trade ref, exit reason, strategy…"
+              hasActiveFilters={Boolean(
+                tradeSearch || sideFilter !== "ALL" || outcomeFilter !== "ALL" || strategyFilter !== "ALL"
+              )}
+              onResetFilters={() => {
+                setTradeSearch("");
+                setSideFilter("ALL");
+                setOutcomeFilter("ALL");
+                setStrategyFilter("ALL");
+              }}
+            >
+              {/* Strategy Separation Filter Pills */}
+              <FilterPillGroup
+                options={[
+                  { id: "ALL", label: "All Strategies" },
+                  { id: "V_SHAPE", label: "⚡ V-Shape Pattern" },
+                  { id: "NEWS", label: "📰 News Sentiment" },
+                ]}
+                selectedId={strategyFilter}
+                onChange={(val) => setStrategyFilter(val as any)}
+              />
+
+              {/* Side Filter Pills */}
+              <FilterPillGroup
+                options={[
+                  { id: "ALL", label: "All Sides" },
+                  { id: "BUY", label: "BUY" },
+                  { id: "SHORT", label: "SHORT" },
+                ]}
+                selectedId={sideFilter}
+                onChange={(val) => setSideFilter(val as any)}
+              />
+
+              {/* Outcome Filter Pills */}
+              <FilterPillGroup
+                options={[
+                  { id: "ALL", label: "All Outcomes" },
+                  { id: "PROFIT", label: "Winners" },
+                  { id: "LOSS", label: "Losers" },
+                ]}
+                selectedId={outcomeFilter}
+                onChange={(val) => setOutcomeFilter(val as any)}
+              />
+            </PageFilterBar>
 
             {/* Tradebook Table */}
             <div className="overflow-x-auto">
@@ -897,7 +1113,18 @@ export default function ZerodhaConsolePage() {
                           <div className="text-[10px] text-muted-foreground">{t.time_ist}</div>
                         </td>
                         <td className="py-2.5 px-3">
-                          <div className="font-bold text-foreground">{t.symbol}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-foreground">{t.symbol}</span>
+                            {t.is_v_shape ? (
+                              <span className="rounded bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.2 text-[9px] font-bold text-amber-400 flex items-center gap-0.5">
+                                <Zap className="h-2.5 w-2.5" /> V-SHAPE
+                              </span>
+                            ) : (
+                              <span className="rounded bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.2 text-[9px] font-medium text-sky-400 flex items-center gap-0.5">
+                                📰 NEWS
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] text-muted-foreground truncate max-w-[130px]">
                             {t.company_name}
                           </div>
@@ -1028,13 +1255,35 @@ export default function ZerodhaConsolePage() {
                 </span>
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+                <FilterPillGroup
+                  options={[
+                    { id: "ALL", label: `All Stocks (${symbolBreakdown.length})` },
+                    {
+                      id: "V_SHAPE",
+                      label: `⚡ V-Shape Pattern (${symbolBreakdown.filter((s) => (s.v_shape_trades || 0) > 0).length})`,
+                    },
+                    {
+                      id: "NEWS",
+                      label: `📰 News Catalysts (${symbolBreakdown.filter((s) => (s.news_trades || 0) > 0).length})`,
+                    },
+                  ]}
+                  selectedId={symbolStrategyFilter}
+                  onChange={(val) => setSymbolStrategyFilter(val as any)}
+                />
+
+                <span className="text-xs font-mono text-muted-foreground">
+                  Showing {filteredSymbols.length} of {symbolBreakdown.length} Stocks
+                </span>
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs font-mono">
                   <thead>
                     <tr className="border-b border-border/80 text-muted-foreground uppercase text-[10px] tracking-wider bg-surface-2/40">
                       <th className="py-2 px-3">Symbol</th>
                       <th className="py-2 px-3">Company & Sector</th>
-                      <th className="py-2 px-3 text-right">Trades</th>
+                      <th className="py-2 px-3 text-right">Trades & Strategy Mix</th>
                       <th className="py-2 px-3 text-right">Win Rate</th>
                       <th className="py-2 px-3 text-right">Turnover</th>
                       <th className="py-2 px-3 text-right">Gross P&L</th>
@@ -1043,41 +1292,63 @@ export default function ZerodhaConsolePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
-                    {symbolBreakdown.map((s) => (
-                      <tr key={s.symbol} className="hover:bg-surface-2/40 transition-colors">
-                        <td className="py-2.5 px-3 font-bold text-foreground">{s.symbol}</td>
-                        <td className="py-2.5 px-3">
-                          <div className="text-foreground">{s.company_name}</div>
-                          <div className="text-[10px] text-muted-foreground">{s.sector}</div>
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-foreground">
-                          {s.trades_count} ({s.wins}W / {s.losses}L)
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-medium text-foreground">
-                          {s.win_rate_pct.toFixed(0)}%
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-muted-foreground">
-                          ₹{(s.turnover / 100000).toFixed(2)}L
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-bold ${
-                            s.gross_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
-                        >
-                          {s.gross_pnl >= 0 ? "+" : ""}₹{s.gross_pnl.toFixed(2)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right text-muted-foreground">
-                          ₹{s.charges.toFixed(2)}
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-extrabold ${
-                            s.net_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
-                        >
-                          {s.net_pnl >= 0 ? "+" : ""}₹{s.net_pnl.toFixed(2)}
+                    {filteredSymbols.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="py-8 text-center text-muted-foreground">
+                          No stocks found for the selected strategy filter.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      filteredSymbols.map((s) => (
+                        <tr key={s.symbol} className="hover:bg-surface-2/40 transition-colors">
+                          <td className="py-2.5 px-3 font-bold text-foreground">{s.symbol}</td>
+                          <td className="py-2.5 px-3">
+                            <div className="text-foreground">{s.company_name}</div>
+                            <div className="text-[10px] text-muted-foreground">{s.sector}</div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="text-foreground font-medium">
+                              {s.trades_count} ({s.wins}W / {s.losses}L)
+                            </div>
+                            <div className="text-[10px] flex items-center justify-end gap-1 mt-0.5">
+                              {(s.v_shape_trades || 0) > 0 && (
+                                <span className="rounded bg-amber-500/15 border border-amber-500/30 px-1 py-0.2 text-[9px] font-bold text-amber-400">
+                                  ⚡ {s.v_shape_trades} V-Shape
+                                </span>
+                              )}
+                              {(s.news_trades || 0) > 0 && (
+                                <span className="rounded bg-sky-500/10 border border-sky-500/20 px-1 py-0.2 text-[9px] font-medium text-sky-400">
+                                  📰 {s.news_trades} News
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-medium text-foreground">
+                            {s.win_rate_pct.toFixed(0)}%
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-muted-foreground">
+                            ₹{(s.turnover / 100000).toFixed(2)}L
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-bold ${
+                              s.gross_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
+                          >
+                            {s.gross_pnl >= 0 ? "+" : ""}₹{s.gross_pnl.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-muted-foreground">
+                            ₹{s.charges.toFixed(2)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-extrabold ${
+                              s.net_pnl >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
+                          >
+                            {s.net_pnl >= 0 ? "+" : ""}₹{s.net_pnl.toFixed(2)}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

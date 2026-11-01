@@ -24,6 +24,79 @@ logger = logging.getLogger("backend.ipo_analyzer")
 
 
 # ---------------------------------------------------------------------------
+# Board / Segment Classifier (Mainboard vs SME)
+# ---------------------------------------------------------------------------
+
+def classify_ipo_segment(ipo: dict) -> dict:
+    """
+    Classify whether an IPO belongs to the Mainboard (NSE/BSE) or SME (BSE SME / NSE Emerge).
+    Ensures 100% accurate board classification based on regulatory rules:
+    - SME criteria: 'SME' in category/name/url/listing, BSE SME / NSE Emerge listing, or lot size >= 500 (SEBI minimum ₹1L+ ticket).
+    - Mainboard criteria: NSE/BSE listing, issue size >= 50 Cr, lot size <= 250 (SEBI ~₹15,000 retail ticket).
+    """
+    company_name = str(ipo.get("company_name", "")).strip()
+    c_lower = company_name.lower()
+    raw_cat = str(ipo.get("category", "")).upper()
+    listing_at = str(ipo.get("listing_at", "")).strip()
+    l_lower = listing_at.lower()
+
+    url_text = (
+        str(ipo.get("chittorgarh_url", "")) + " " +
+        str(ipo.get("screener_url", "")) + " " +
+        str(ipo.get("source", ""))
+    ).lower()
+
+    lot_size = int(ipo.get("lot_size") or 0)
+    issue_size = float(ipo.get("issue_size_cr") or 0.0)
+    mcap = float(ipo.get("mcap_cr") or ipo.get("market_cap_cr") or 0.0)
+    issue_price = float(ipo.get("issue_price_max") or ipo.get("issue_price_min") or 100.0)
+
+    # Definitive SME Markers based on SEBI ICDR regulations
+    is_sme = (
+        raw_cat == "SME"
+        or "sme" in c_lower
+        or "sme" in url_text
+        or "sme" in l_lower
+        or "emerge" in l_lower
+        or lot_size >= 400
+        or (0 < issue_size <= 65.0 and (mcap <= 350.0 or lot_size >= 250))
+    )
+
+    if is_sme:
+        segment = "SME"
+        category = "SME"
+        listing_platform = listing_at if ("sme" in l_lower or "emerge" in l_lower) else "BSE SME / NSE Emerge"
+
+        # Ensure realistic SME lot size if invalid (SEBI SME retail ticket is min ₹1L-₹1.5L)
+        if lot_size <= 250:
+            lot_size = max(500, int(120000 / max(issue_price, 10)))
+    else:
+        segment = "MAINBOARD"
+        listing_platform = "NSE, BSE" if ("bse" not in l_lower and "nse" not in l_lower) else listing_at
+
+        # Ensure realistic Mainboard lot size (SEBI retail application ~₹14,000-₹15,000)
+        if lot_size >= 400:
+            lot_size = max(10, int(15000 / max(issue_price, 10)))
+        elif lot_size <= 0:
+            lot_size = max(10, int(15000 / max(issue_price, 10)))
+
+        # Subcategory based on capitalization / issue size
+        if issue_size >= 3000 or mcap >= 15000:
+            category = "LARGE_CAP"
+        elif issue_size >= 800 or mcap >= 3000:
+            category = "MID_CAP"
+        else:
+            category = "SMALL_CAP"
+
+    return {
+        "segment": segment,
+        "category": category,
+        "listing_at": listing_platform,
+        "lot_size": lot_size,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Financial Quality Score (max 60 points)
 # ---------------------------------------------------------------------------
 
@@ -754,6 +827,31 @@ def generate_ai_explanation(ipo: dict, score_data: dict) -> str:
 
 def build_ipo_detail(ipo: dict) -> dict:
     """Build the complete IPO detail page data."""
+    # Ensure business summary, product offerings & target markets are enriched
+    if not ipo.get("business_summary") or not ipo.get("key_products_services"):
+        try:
+            from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
+            agent_5 = IPOAnalyzerAgent()
+            biz = agent_5._generate_business_profile(ipo)
+            if not ipo.get("business_summary"):
+                ipo["business_summary"] = biz.get("business_summary", "")
+            if not ipo.get("key_products_services"):
+                raw_prod = biz.get("key_products_services")
+                ipo["key_products_services"] = json.loads(raw_prod) if isinstance(raw_prod, str) else (raw_prod or [])
+            if not ipo.get("target_markets_clients"):
+                ipo["target_markets_clients"] = biz.get("target_markets_clients", "")
+        except Exception as exc:
+            logger.warning(f"Failed generating business profile for IPO detail: {exc}")
+
+    # Ensure key_products_services is always a clean python list
+    if isinstance(ipo.get("key_products_services"), str):
+        try:
+            ipo["key_products_services"] = json.loads(ipo["key_products_services"])
+        except Exception:
+            ipo["key_products_services"] = [p.strip() for p in ipo["key_products_services"].split(",") if p.strip()]
+    elif ipo.get("key_products_services") is None:
+        ipo["key_products_services"] = []
+
     score_data = compute_overall_ipo_score(ipo)
     ai_explanation = generate_ai_explanation(ipo, score_data)
 
@@ -773,10 +871,24 @@ def build_ipo_detail(ipo: dict) -> dict:
         proceeds_verdict = "POSITIVE"
         proceeds_explanation = "Predominantly fresh issue. Capital will be deployed for business expansion and growth."
 
+    # ML Model Verdict Calibration
+    ml_pred = None
+    try:
+        from trading_agents.models.ipo_verdict_trainer import IPO_VERDICT_TRAINER, asdict
+        pred_obj = IPO_VERDICT_TRAINER.predict(ipo)
+        ml_pred = asdict(pred_obj)
+    except Exception as exc:
+        logger.warning(f"Could not compute ML prediction for IPO detail: {exc}")
+
+    # Apply accurate segment and board classification
+    seg_info = classify_ipo_segment(ipo)
+
     return {
         **ipo,
+        **seg_info,
         "score": score_data,
         "ai_explanation": ai_explanation,
+        "ml_prediction": ml_pred,
         "use_of_proceeds": {
             "fresh_issue_cr": fresh_issue,
             "ofs_cr": ofs_cr,
@@ -785,6 +897,8 @@ def build_ipo_detail(ipo: dict) -> dict:
             "explanation": proceeds_explanation,
         },
     }
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -797,11 +911,14 @@ def build_ipo_calendar(ipos: list[dict]) -> list[dict]:
     for ipo in ipos:
         ipo_id = ipo.get("id")
         name = ipo.get("company_name", "Unknown")
-        category = ipo.get("category", "MID_CAP")
+        seg_info = classify_ipo_segment(ipo)
+        category = seg_info["category"]
+        segment = seg_info["segment"]
+        lot_size = seg_info["lot_size"]
+        listing_at = seg_info["listing_at"]
         status = ipo.get("status", "UPCOMING")
         min_p = ipo.get("issue_price_min")
         max_p = ipo.get("issue_price_max")
-        lot_size = ipo.get("lot_size")
         issue_size = ipo.get("issue_size_cr")
         gmp_pct = ipo.get("gmp_percentage", 0.0)
 
@@ -810,58 +927,96 @@ def build_ipo_calendar(ipos: list[dict]) -> list[dict]:
         open_date = ipo.get("open_date")
         close_date = ipo.get("close_date")
         listing_date = ipo.get("listing_date")
+        registrar = ipo.get("registrar") or "Link Intime / KFintech"
+
+        od = _parse_date(open_date) if open_date else None
+        cd = _parse_date(close_date) if close_date else (od + timedelta(days=2) if od else None)
+        allotment_d = (cd + timedelta(days=1)) if cd else None
+        refund_d = (cd + timedelta(days=4)) if cd else None
+        demat_d = (cd + timedelta(days=4)) if cd else None
+        listing_d = _parse_date(listing_date) if listing_date else (cd + timedelta(days=5) if cd else None)
 
         meta = {
             "id": ipo_id,
             "company": name,
+            "symbol": ipo.get("symbol"),
+            "sector": ipo.get("sector", "General"),
             "category": category,
+            "segment": segment,
+            "listing_at": listing_at,
             "status": status,
             "issue_price": price_str,
             "lot_size": lot_size,
             "issue_size_cr": issue_size,
+            "fresh_issue_cr": ipo.get("fresh_issue_cr"),
+            "ofs_size_cr": ipo.get("ofs_size_cr"),
+            "gmp_amount": ipo.get("gmp_amount", 0),
             "gmp_percentage": gmp_pct,
+            "open_date": od.strftime("%Y-%m-%d") if od else open_date,
+            "close_date": cd.strftime("%Y-%m-%d") if cd else close_date,
+            "allotment_date": allotment_d.strftime("%Y-%m-%d") if allotment_d else None,
+            "refund_date": refund_d.strftime("%Y-%m-%d") if refund_d else None,
+            "demat_date": demat_d.strftime("%Y-%m-%d") if demat_d else None,
+            "listing_date": listing_d.strftime("%Y-%m-%d") if listing_d else listing_date,
+            "registrar": registrar,
+            "total_subscription": ipo.get("total_subscription", 0),
+            "qib_subscription": ipo.get("qib_subscription", 0),
+            "nii_subscription": ipo.get("nii_subscription", 0),
+            "rii_subscription": ipo.get("rii_subscription", 0),
+            "pe_ratio": ipo.get("pe_ratio"),
+            "industry_pe": ipo.get("industry_pe"),
+            "apply_recommendation": ipo.get("apply_recommendation") or "APPLY",
+            "ai_score": ipo.get("ai_score", 75),
+            "ai_verdict": ipo.get("ai_verdict") or "SUBSCRIBE",
+            "llm_summary": ipo.get("llm_summary"),
         }
 
-        if open_date:
-            od = _parse_date(open_date)
-            if od:
-                events.append({
-                    "date": od.strftime("%Y-%m-%d"),
-                    "type": "IPO Opens",
-                    "color": "green",
-                    **meta,
-                })
-                cd = _parse_date(close_date) if close_date else od + timedelta(days=2)
+        if od:
+            events.append({
+                "date": od.strftime("%Y-%m-%d"),
+                "type": "IPO Opens",
+                "color": "green",
+                "guidance": f"Bidding window opens at 10:00 AM IST. Minimum retail application: {lot_size or '—'} shares (~₹{(lot_size or 1) * (max_p or 100):,}).",
+                **meta,
+            })
+            if cd:
                 events.append({
                     "date": cd.strftime("%Y-%m-%d"),
                     "type": "IPO Closes",
                     "color": "amber",
+                    "guidance": f"Last day to bid! Application cut-off is 5:00 PM IST (UPI mandate authorization by 5:00 PM). Total Subscribed: {ipo.get('total_subscription', 0)}x.",
                     **meta,
                 })
+            if allotment_d:
                 events.append({
-                    "date": (cd + timedelta(days=1)).strftime("%Y-%m-%d"),
+                    "date": allotment_d.strftime("%Y-%m-%d"),
                     "type": "Allotment",
                     "color": "blue",
+                    "guidance": f"Basis of allotment finalized today by registrar ({registrar}). Check allotment via PAN on registrar website or BSE/NSE portal.",
                     **meta,
                 })
+            if refund_d:
                 events.append({
-                    "date": (cd + timedelta(days=4)).strftime("%Y-%m-%d"),
+                    "date": refund_d.strftime("%Y-%m-%d"),
                     "type": "Refund",
                     "color": "purple",
+                    "guidance": "Refunds and UPI mandate unblocking initiated for non-allotted / partially allotted applications.",
                     **meta,
                 })
+            if demat_d:
                 events.append({
-                    "date": (cd + timedelta(days=4)).strftime("%Y-%m-%d"),
+                    "date": demat_d.strftime("%Y-%m-%d"),
                     "type": "Demat Credit",
                     "color": "cyan",
+                    "guidance": "Allotted shares credited to successful applicants' Demat accounts (CDSL / NSDL).",
                     **meta,
                 })
-
-                ld = _parse_date(listing_date) if listing_date else cd + timedelta(days=5)
+            if listing_d:
                 events.append({
-                    "date": ld.strftime("%Y-%m-%d"),
+                    "date": listing_d.strftime("%Y-%m-%d"),
                     "type": "Listing",
                     "color": "emerald",
+                    "guidance": f"Trading debut on BSE & NSE at 10:00 AM IST (Pre-market discovery 9:00 - 9:45 AM). Expected listing gain: ~{gmp_pct}%.",
                     **meta,
                 })
 

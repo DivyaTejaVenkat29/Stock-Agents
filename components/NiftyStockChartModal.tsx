@@ -46,7 +46,7 @@ interface NiftyStockChartModalProps {
 }
 
 const RANGES = [
-  { id: "1d", label: "1D", interval: "5m", sub: "5-min real-time" },
+  { id: "1d", label: "1D", interval: "1m", sub: "1-min real-time ticks" },
   { id: "5d", label: "5D", interval: "15m", sub: "15-min bars" },
   { id: "1mo", label: "1M", interval: "1d", sub: "Daily candles" },
   { id: "6mo", label: "6M", interval: "1d", sub: "Daily trend" },
@@ -62,7 +62,7 @@ export default function NiftyStockChartModal({
   onClose,
   onForecastClick,
 }: NiftyStockChartModalProps) {
-  const [activeRange, setActiveRange] = useState("1mo");
+  const [activeRange, setActiveRange] = useState("1d");
   const [chartType, setChartType] = useState<"area" | "candle">("area");
   const [data, setData] = useState<StockChartResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -286,7 +286,7 @@ export default function NiftyStockChartModal({
                 <span>View 1M Trend</span>
               </button>
             </div>
-          ) : (
+          ) : chartType === "area" ? (
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={points} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
@@ -342,46 +342,25 @@ export default function NiftyStockChartModal({
                     />
                   )}
 
-                  {chartType === "area" ? (
-                    <Area
-                      type="monotone"
-                      dataKey="close"
-                      stroke={isGreen ? "#22c55e" : "#ef4444"}
-                      strokeWidth={2}
-                      fillOpacity={1}
-                      fill="url(#priceGradient)"
-                    />
-                  ) : (
-                    <>
-                      <Line
-                        type="monotone"
-                        dataKey="high"
-                        stroke="#f59e0b"
-                        strokeWidth={1}
-                        dot={false}
-                        name="high"
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="close"
-                        stroke={isGreen ? "#22c55e" : "#ef4444"}
-                        strokeWidth={2}
-                        dot={false}
-                        name="close"
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="low"
-                        stroke="#a855f7"
-                        strokeWidth={1}
-                        dot={false}
-                        name="low"
-                      />
-                    </>
-                  )}
+                  <Area
+                    type="monotone"
+                    dataKey="close"
+                    stroke={isGreen ? "#22c55e" : "#ef4444"}
+                    strokeWidth={2}
+                    fillOpacity={1}
+                    fill="url(#priceGradient)"
+                  />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
+          ) : (
+            /* True High-Fidelity Candlestick Chart (OHLC) */
+            <InteractiveCandlestickGraph
+              points={points}
+              currency={currency}
+              targetMeanPrice={data?.targetMeanPrice}
+              currentPrice={data?.currentPrice}
+            />
           )}
         </div>
 
@@ -395,6 +374,406 @@ export default function NiftyStockChartModal({
   );
 }
 
+interface CandlestickGraphProps {
+  points: StockChartPoint[];
+  currency: string;
+  targetMeanPrice?: number | null;
+  currentPrice?: number;
+}
+
+function InteractiveCandlestickGraph({
+  points,
+  currency,
+  targetMeanPrice,
+  currentPrice,
+}: CandlestickGraphProps) {
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
+
+  if (!points || points.length === 0) return null;
+
+  // Filter valid points
+  const validPoints = points.map((p) => ({
+    ...p,
+    open: p.open ?? p.close,
+    high: p.high ?? Math.max(p.open ?? p.close, p.close),
+    low: p.low ?? Math.min(p.open ?? p.close, p.close),
+    close: p.close,
+    volume: p.volume ?? 0,
+  }));
+
+  const minPrice = Math.min(...validPoints.map((p) => p.low));
+  const maxPrice = Math.max(...validPoints.map((p) => p.high));
+  const priceMargin = (maxPrice - minPrice) * 0.05 || maxPrice * 0.02 || 1;
+  const domainMin = minPrice - priceMargin;
+  const domainMax = maxPrice + priceMargin;
+  const priceRange = domainMax - domainMin || 1;
+
+  const maxVolume = Math.max(...validPoints.map((p) => p.volume), 1);
+
+  const activePoint = hoverIndex !== null && validPoints[hoverIndex] ? validPoints[hoverIndex] : validPoints[validPoints.length - 1];
+  const activeChange = activePoint ? activePoint.close - activePoint.open : 0;
+  const activeChangePct = activePoint && activePoint.open > 0 ? (activeChange / activePoint.open) * 100 : 0;
+  const isActiveGreen = activeChange >= 0;
+
+  // SVG Chart Layout
+  const chartHeight = 310;
+  const volumeHeight = 55;
+  const mainHeight = chartHeight - volumeHeight - 25;
+  const padLeft = 10;
+  const padRight = 62;
+  const padTop = 22;
+  const padBottom = 20;
+
+  // Horizontal Grid Lines (5 price ticks)
+  const gridSteps = 5;
+  const gridPrices = Array.from({ length: gridSteps + 1 }, (_, i) => {
+    return domainMin + (i / gridSteps) * priceRange;
+  });
+
+  return (
+    <div className="w-full flex flex-col space-y-2 select-none">
+      {/* Top Interactive OHLC HUD Bar */}
+      {activePoint && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded bg-black/60 border border-white/10 px-3 py-1.5 font-mono text-[11px] text-muted">
+          <div className="flex items-center gap-1.5 text-foreground font-semibold">
+            <span className="text-secondary">{activePoint.date || activePoint.displayTime}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <span className="text-muted">O: </span>
+              <span className="text-foreground font-semibold">{formatStockPrice(activePoint.open, currency)}</span>
+            </div>
+            <div>
+              <span className="text-muted">H: </span>
+              <span className="text-foreground font-semibold">{formatStockPrice(activePoint.high, currency)}</span>
+            </div>
+            <div>
+              <span className="text-muted">L: </span>
+              <span className="text-foreground font-semibold">{formatStockPrice(activePoint.low, currency)}</span>
+            </div>
+            <div>
+              <span className="text-muted">C: </span>
+              <span className={`font-bold ${isActiveGreen ? "text-up" : "text-down"}`}>
+                {formatStockPrice(activePoint.close, currency)}
+              </span>
+            </div>
+            <div className={`font-bold ${isActiveGreen ? "text-up" : "text-down"}`}>
+              {isActiveGreen ? "+" : ""}
+              {activeChange.toFixed(2)} ({isActiveGreen ? "+" : ""}
+              {activeChangePct.toFixed(2)}%)
+            </div>
+            {activePoint.volume > 0 && (
+              <div>
+                <span className="text-muted">Vol: </span>
+                <span className="text-foreground">{activePoint.volume.toLocaleString()}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* SVG Candlestick Viewport */}
+      <div className="relative w-full h-[320px] rounded-lg bg-[#0a0f1d] border border-white/5 overflow-hidden">
+        <svg
+          className="w-full h-full cursor-crosshair"
+          viewBox={`0 0 800 ${chartHeight}`}
+          preserveAspectRatio="none"
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const mouseX = ((e.clientX - rect.left) / rect.width) * 800;
+            const mouseY = ((e.clientY - rect.top) / rect.height) * chartHeight;
+            const usableWidth = 800 - padLeft - padRight;
+            const slotWidth = usableWidth / Math.max(validPoints.length, 1);
+            const idx = Math.min(
+              Math.max(Math.floor((mouseX - padLeft) / slotWidth), 0),
+              validPoints.length - 1
+            );
+            setHoverIndex(idx);
+            setMousePos({ x: mouseX, y: mouseY });
+          }}
+          onMouseLeave={() => {
+            setHoverIndex(null);
+            setMousePos(null);
+          }}
+        >
+          <defs>
+            <linearGradient id="volUpGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#22c55e" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#22c55e" stopOpacity="0.1" />
+            </linearGradient>
+            <linearGradient id="volDownGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ef4444" stopOpacity="0.5" />
+              <stop offset="100%" stopColor="#ef4444" stopOpacity="0.1" />
+            </linearGradient>
+          </defs>
+
+          {/* Horizontal Grid Lines & Price Labels */}
+          {gridPrices.map((price, i) => {
+            const y = padTop + (1 - (price - domainMin) / priceRange) * mainHeight;
+            return (
+              <g key={i}>
+                <line
+                  x1={padLeft}
+                  y1={y}
+                  x2={800 - padRight}
+                  y2={y}
+                  stroke="#1e293b"
+                  strokeWidth="1"
+                  strokeDasharray="4 4"
+                />
+                <text
+                  x={800 - padRight + 6}
+                  y={y + 3.5}
+                  fill="#64748b"
+                  fontSize="9.5"
+                  fontFamily="monospace"
+                >
+                  {Number(price).toFixed(price > 100 ? 1 : 2)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Target Price Benchmark Line */}
+          {targetMeanPrice && targetMeanPrice >= domainMin && targetMeanPrice <= domainMax && (
+            <g>
+              {(() => {
+                const targetY = padTop + (1 - (targetMeanPrice - domainMin) / priceRange) * mainHeight;
+                return (
+                  <>
+                    <line
+                      x1={padLeft}
+                      y1={targetY}
+                      x2={800 - padRight}
+                      y2={targetY}
+                      stroke="#38bdf8"
+                      strokeWidth="1.2"
+                      strokeDasharray="5 4"
+                    />
+                    <rect
+                      x={800 - padRight + 2}
+                      y={targetY - 7}
+                      width={padRight - 4}
+                      height={14}
+                      fill="#0284c7"
+                      rx="2"
+                    />
+                    <text
+                      x={800 - padRight + 5}
+                      y={targetY + 3}
+                      fill="#ffffff"
+                      fontSize="9"
+                      fontWeight="bold"
+                      fontFamily="monospace"
+                    >
+                      TP: {Number(targetMeanPrice).toFixed(0)}
+                    </text>
+                  </>
+                );
+              })()}
+            </g>
+          )}
+
+          {/* Current Live Price Horizontal Guideline */}
+          {currentPrice && currentPrice >= domainMin && currentPrice <= domainMax && (
+            <g>
+              {(() => {
+                const liveY = padTop + (1 - (currentPrice - domainMin) / priceRange) * mainHeight;
+                return (
+                  <>
+                    <line
+                      x1={padLeft}
+                      y1={liveY}
+                      x2={800 - padRight}
+                      y2={liveY}
+                      stroke="#06b6d4"
+                      strokeWidth="1"
+                      strokeDasharray="2 2"
+                    />
+                    <rect
+                      x={800 - padRight + 2}
+                      y={liveY - 7}
+                      width={padRight - 4}
+                      height={14}
+                      fill="#0891b2"
+                      rx="2"
+                    />
+                    <text
+                      x={800 - padRight + 5}
+                      y={liveY + 3}
+                      fill="#ffffff"
+                      fontSize="9"
+                      fontWeight="bold"
+                      fontFamily="monospace"
+                    >
+                      ₹{Number(currentPrice).toFixed(1)}
+                    </text>
+                  </>
+                );
+              })()}
+            </g>
+          )}
+
+          {/* Candlesticks & Volume Bars Rendering */}
+          {(() => {
+            const usableWidth = 800 - padLeft - padRight;
+            const slotWidth = usableWidth / Math.max(validPoints.length, 1);
+            const candleWidth = Math.max(Math.min(slotWidth * 0.72, 11), 1.8);
+            const volumeBaseline = chartHeight - padBottom;
+
+            return validPoints.map((p, idx) => {
+              const xCenter = padLeft + idx * slotWidth + slotWidth / 2;
+              const isUp = p.close >= p.open;
+              const candleColor = isUp ? "#22c55e" : "#ef4444";
+              const wickColor = isUp ? "#4ade80" : "#f87171";
+
+              const openY = padTop + (1 - (p.open - domainMin) / priceRange) * mainHeight;
+              const closeY = padTop + (1 - (p.close - domainMin) / priceRange) * mainHeight;
+              const highY = padTop + (1 - (p.high - domainMin) / priceRange) * mainHeight;
+              const lowY = padTop + (1 - (p.low - domainMin) / priceRange) * mainHeight;
+
+              const bodyTop = Math.min(openY, closeY);
+              const bodyHeight = Math.max(Math.abs(closeY - openY), 1.6);
+
+              // Volume bar height
+              const volBarH = (p.volume / maxVolume) * volumeHeight;
+
+              return (
+                <g key={idx} className="transition-opacity">
+                  {/* Volume Bar */}
+                  {p.volume > 0 && (
+                    <rect
+                      x={xCenter - candleWidth / 2}
+                      y={volumeBaseline - volBarH}
+                      width={candleWidth}
+                      height={volBarH}
+                      fill={`url(${isUp ? "#volUpGrad" : "#volDownGrad"})`}
+                      rx="0.5"
+                    />
+                  )}
+
+                  {/* High-Low Wick Line */}
+                  <line
+                    x1={xCenter}
+                    y1={highY}
+                    x2={xCenter}
+                    y2={lowY}
+                    stroke={wickColor}
+                    strokeWidth={candleWidth > 4 ? 1.4 : 1.0}
+                    strokeLinecap="round"
+                  />
+
+                  {/* Real Body Rect */}
+                  <rect
+                    x={xCenter - candleWidth / 2}
+                    y={bodyTop}
+                    width={candleWidth}
+                    height={bodyHeight}
+                    fill={candleColor}
+                    stroke={isUp ? "#16a34a" : "#dc2626"}
+                    strokeWidth={candleWidth > 4 ? 0.8 : 0.4}
+                    rx={candleWidth > 5 ? 1 : 0.4}
+                  />
+                </g>
+              );
+            });
+          })()}
+
+          {/* Interactive Mouse Crosshairs */}
+          {mousePos && hoverIndex !== null && validPoints[hoverIndex] && (
+            <g>
+              {(() => {
+                const usableWidth = 800 - padLeft - padRight;
+                const slotWidth = usableWidth / Math.max(validPoints.length, 1);
+                const crossX = padLeft + hoverIndex * slotWidth + slotWidth / 2;
+                const crossY = mousePos.y;
+                const hoveredPrice = domainMax - ((crossY - padTop) / mainHeight) * priceRange;
+
+                return (
+                  <>
+                    {/* Vertical Crosshair */}
+                    <line
+                      x1={crossX}
+                      y1={padTop}
+                      x2={crossX}
+                      y2={chartHeight - padBottom}
+                      stroke="#94a3b8"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                    {/* Horizontal Crosshair */}
+                    <line
+                      x1={padLeft}
+                      y1={crossY}
+                      x2={800 - padRight}
+                      y2={crossY}
+                      stroke="#94a3b8"
+                      strokeWidth="1"
+                      strokeDasharray="3 3"
+                    />
+                    {/* Hovered Y-Price Tag */}
+                    {hoveredPrice >= domainMin && hoveredPrice <= domainMax && (
+                      <g>
+                        <rect
+                          x={800 - padRight + 2}
+                          y={crossY - 8}
+                          width={padRight - 4}
+                          height={16}
+                          fill="#334155"
+                          stroke="#64748b"
+                          strokeWidth="1"
+                          rx="2"
+                        />
+                        <text
+                          x={800 - padRight + 5}
+                          y={crossY + 3.5}
+                          fill="#ffffff"
+                          fontSize="9.5"
+                          fontWeight="bold"
+                          fontFamily="monospace"
+                        >
+                          {Number(hoveredPrice).toFixed(1)}
+                        </text>
+                      </g>
+                    )}
+                  </>
+                );
+              })()}
+            </g>
+          )}
+
+          {/* Bottom X-Axis Time Labels */}
+          {(() => {
+            const usableWidth = 800 - padLeft - padRight;
+            const slotWidth = usableWidth / Math.max(validPoints.length, 1);
+            const step = Math.max(1, Math.floor(validPoints.length / 7));
+
+            return validPoints.map((p, idx) => {
+              if (idx % step !== 0 && idx !== validPoints.length - 1) return null;
+              const xPos = padLeft + idx * slotWidth + slotWidth / 2;
+              return (
+                <text
+                  key={idx}
+                  x={xPos}
+                  y={chartHeight - 6}
+                  fill="#64748b"
+                  fontSize="9.5"
+                  textAnchor="middle"
+                  fontFamily="monospace"
+                >
+                  {p.displayTime || p.date}
+                </text>
+              );
+            });
+          })()}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 function AreaChartIcon({ className }: { className?: string }) {
   return <LineChartIcon className={className} />;
 }
+

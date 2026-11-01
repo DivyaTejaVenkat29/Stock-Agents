@@ -5,8 +5,12 @@ export interface IPOData {
   company_name: string;
   symbol: string | null;
   sector: string | null;
-  category?: "LARGE_CAP" | "MID_CAP" | "SMALL_CAP" | string;
+  segment?: "MAINBOARD" | "SME" | string;
+  category?: "LARGE_CAP" | "MID_CAP" | "SMALL_CAP" | "SME" | string;
   status: "UPCOMING" | "OPEN" | "CLOSED" | "LISTED";
+  business_summary?: string | null;
+  key_products_services?: string[] | null;
+  target_markets_clients?: string | null;
   issue_price_min: number | null;
   issue_price_max: number | null;
   lot_size: number | null;
@@ -49,6 +53,13 @@ export interface IPOData {
   conviction_score: number;
   screener_url?: string | null;
   chittorgarh_url?: string | null;
+  zerodha_url?: string | null;
+  prospectus_pdf_url?: string | null;
+  logo_url?: string | null;
+  anchor_lockin_30d?: string | null;
+  anchor_lockin_90d?: string | null;
+  upi_mandate_deadline?: string | null;
+  zerodha_schedule?: Record<string, string>;
   data_source?: string | null;
   source?: string | null;
   mcap_cr?: number | null;
@@ -113,6 +124,52 @@ export interface InvestorSuitability {
   explanation: string;
 }
 
+export interface IPOMLPrediction {
+  company_name: string;
+  symbol: string | null;
+  predicted_verdict: IPOVerdict | string;
+  confidence_pct: number;
+  predicted_listing_gain_pct: number;
+  win_probability_pct: number;
+  verdict_probabilities: Record<string, number>;
+  key_drivers: string[];
+  model_version: string;
+}
+
+export interface IPOModelMetrics {
+  model_type: string;
+  last_trained_at: string;
+  total_samples: number;
+  cross_val_accuracy_pct: number;
+  overall_accuracy_pct: number;
+  directional_win_rate_pct: number;
+  portfolio_return_pct: number;
+  cumulative_pnl_inr: number;
+  verdict_stats: Record<
+    string,
+    {
+      total: number;
+      correct_profitable?: number;
+      correct_loss_prevented?: number;
+      avg_gain: number;
+      win_rate_pct: number;
+    }
+  >;
+  feature_importance: Array<{
+    feature: string;
+    importance_pct: number;
+  }>;
+  top_drivers: string[];
+  sample_records?: Array<{
+    company_name: string;
+    sector?: string;
+    optimal_verdict: string;
+    actual_listing_gain_pct: number;
+    gmp_pct: number;
+    total_subscription: number;
+  }>;
+}
+
 export interface IPODetailData extends IPOData {
   score: {
     overall_score: number;
@@ -150,6 +207,7 @@ export interface IPODetailData extends IPOData {
     investor_suitability: InvestorSuitability[];
   };
   ai_explanation: string;
+  ml_prediction?: IPOMLPrediction | null;
   use_of_proceeds: {
     fresh_issue_cr: number;
     ofs_cr: number;
@@ -164,13 +222,38 @@ export interface CalendarEvent {
   date: string;
   type: "IPO Opens" | "IPO Closes" | "Allotment" | "Refund" | "Demat Credit" | "Listing" | string;
   company: string;
+  symbol?: string | null;
+  sector?: string | null;
   color: string;
   category?: string;
+  segment?: "MAINBOARD" | "SME" | string;
+  listing_at?: string;
   status?: string;
   issue_price?: string | null;
   lot_size?: number | null;
   issue_size_cr?: number | null;
+  fresh_issue_cr?: number | null;
+  ofs_size_cr?: number | null;
+  gmp_amount?: number | null;
   gmp_percentage?: number | null;
+  open_date?: string | null;
+  close_date?: string | null;
+  allotment_date?: string | null;
+  refund_date?: string | null;
+  demat_date?: string | null;
+  listing_date?: string | null;
+  registrar?: string | null;
+  guidance?: string | null;
+  total_subscription?: number | null;
+  qib_subscription?: number | null;
+  nii_subscription?: number | null;
+  rii_subscription?: number | null;
+  pe_ratio?: number | null;
+  industry_pe?: number | null;
+  apply_recommendation?: string | null;
+  ai_score?: number | null;
+  ai_verdict?: IPOVerdict | string | null;
+  llm_summary?: string | null;
 }
 
 export const VERDICT_CONFIG: Record<

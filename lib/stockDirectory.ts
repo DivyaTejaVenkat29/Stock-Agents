@@ -64,6 +64,7 @@ export const STOCK_DIRECTORY: StockDirectoryItem[] = [
   { symbol: "HCLTECH.NS", name: "HCL Technologies Ltd", sector: "IT Services", exchange: "NSE", aliases: ["HCL Tech", "HCL"] },
   { symbol: "TECHM.NS", name: "Tech Mahindra Ltd", sector: "IT Services", exchange: "NSE", aliases: ["TechM", "Tech Mahindra"] },
   { symbol: "LTIM.NS", name: "LTIMindtree Ltd", sector: "IT Services", exchange: "NSE", aliases: ["LTIMindtree", "Mindtree", "LTI"] },
+  { symbol: "SRIT.NS", name: "SRIT India Ltd", sector: "IT Services", exchange: "NSE", aliases: ["SRITIND", "SRITIND.NS", "SRIT", "SRIT INDIA", "SRIT INDIA LIMITED", "SRIT India"] },
   { symbol: "NESTLEIND.NS", name: "Nestle India Ltd", sector: "FMCG & Packaged Foods", exchange: "NSE", aliases: ["Nestle", "Maggi"] },
   { symbol: "BRITANNIA.NS", name: "Britannia Industries Ltd", sector: "FMCG & Bakery", exchange: "NSE", aliases: ["Britannia"] },
   { symbol: "VBL.NS", name: "Varun Beverages Ltd", sector: "FMCG & Beverages (Pepsi)", exchange: "NSE", aliases: ["Varun Beverages", "Pepsi"] },
@@ -93,10 +94,14 @@ export const STOCK_DIRECTORY: StockDirectoryItem[] = [
   { symbol: "RVNL.NS", name: "Rail Vikas Nigam Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["RVNL", "Rail Vikas"] },
   { symbol: "IRFC.NS", name: "Indian Railway Finance Corporation", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["IRFC", "Railway Finance"] },
   { symbol: "IRCON.NS", name: "Ircon International Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["IRCON", "Railway Construction"] },
+  { symbol: "RAILTEL.NS", name: "RailTel Corporation of India Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["RailTel", "Railway Fiber", "Railwire"] },
   { symbol: "TITAGARH.NS", name: "Titagarh Rail Systems Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["Titagarh", "Railway Wagons", "Metro Coaches"] },
   { symbol: "JWL.NS", name: "Jupiter Wagons Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["Jupiter Wagons", "JWL"] },
+  { symbol: "MVELECTRO.NS", name: "MV Electrosystems Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["MVELECTRO", "MV Electro", "MV Electrosystems", "Traction Electronics"] },
   { symbol: "BHEL.NS", name: "Bharat Heavy Electricals Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["BHEL", "Vande Bharat Locomotives"] },
   { symbol: "BEL.NS", name: "Bharat Electronics Ltd", sector: "Railways & Defense Infra", exchange: "NSE", aliases: ["BEL", "Defense Electronics"] },
+  { symbol: "MRPL.NS", name: "Mangalore Refinery & Petrochemicals Ltd", sector: "Oil Refining & Marketing", exchange: "NSE", aliases: ["MRPL", "Mangalore Refinery", "ONGC MRPL"] },
+  { symbol: "RAYMOND.NS", name: "Raymond Ltd", sector: "Textiles, Apparel & Real Estate", exchange: "NSE", aliases: ["Raymond", "Raymond Apparel"] },
   { symbol: "IOC.NS", name: "Indian Oil Corporation Ltd", sector: "Oil Refining & Marketing", exchange: "NSE", aliases: ["IOCL", "Indian Oil"] },
   { symbol: "BPCL.NS", name: "Bharat Petroleum Corporation Ltd", sector: "Oil Refining & Marketing", exchange: "NSE", aliases: ["BPCL", "Bharat Petroleum"] },
   { symbol: "HINDPETRO.NS", name: "Hindustan Petroleum Corporation Ltd", sector: "Oil Refining & Marketing", exchange: "NSE", aliases: ["HPCL", "Hindustan Petroleum"] },
@@ -129,14 +134,105 @@ export const STOCK_DIRECTORY: StockDirectoryItem[] = [
   { symbol: "NAVINFLUOR.NS", name: "Navin Fluorine International Ltd", sector: "Fluorochemicals & CDMO", exchange: "NSE", aliases: ["Navin Fluorine"] },
   { symbol: "IDEA.NS", name: "Vodafone Idea Ltd", sector: "Telecommunications", exchange: "NSE", aliases: ["Vi", "Vodafone", "Idea"] },
   { symbol: "INDUSTOWER.NS", name: "Indus Towers Ltd", sector: "Telecom Infrastructure Towers", exchange: "NSE", aliases: ["Indus Towers", "Bharti Infratel"] },
-  { symbol: "TATACOMM.NS", name: "Tata Communications Ltd", sector: "Enterprise Cloud & Connectivity", exchange: "NSE", aliases: ["Tata Comm", "VSNL"] },
-  { symbol: "RAILTEL.NS", name: "RailTel Corporation of India Ltd", sector: "Telecom & Railway Fiber", exchange: "NSE", aliases: ["RailTel"] },
-  { symbol: "MUTHOOTFIN.NS", name: "Muthoot Finance Ltd", sector: "Gold Loan NBFC", exchange: "NSE", aliases: ["Muthoot", "Gold Loan"] },
-  { symbol: "CHOLAFIN.NS", name: "Cholamandalam Investment & Finance", sector: "Vehicle Finance NBFC", exchange: "NSE", aliases: ["Chola", "Murugappa"] },
-  { symbol: "SHRIRAMFIN.NS", name: "Shriram Finance Ltd", sector: "Commercial Vehicle NBFC", exchange: "NSE", aliases: ["Shriram Finance", "STFC"] },
   { symbol: "BANKBARODA.NS", name: "Bank of Baroda", sector: "PSU Banking", exchange: "NSE", aliases: ["BoB", "Bank of Baroda"] },
   { symbol: "PNB.NS", name: "Punjab National Bank", sector: "PSU Banking", exchange: "NSE", aliases: ["PNB"] },
   { symbol: "INDUSINDBK.NS", name: "IndusInd Bank Ltd", sector: "Banking & Vehicle Loans", exchange: "NSE", aliases: ["IndusInd"] },
+
+  // --- DATA CENTERS & AI CLOUD INFRASTRUCTURE ---
+  { symbol: "NETWEB.NS", name: "Netweb Technologies India Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Netweb", "Netweb Tech", "Tyrone", "AI Servers", "Supercomputers", "Nvidia Partner"] },
+  { symbol: "E2E.NS", name: "E2E Networks Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["E2E", "E2E Networks", "Cloud GPU", "H100", "A100", "TIR", "AI Cloud"] },
+  { symbol: "ANANTRAJ.NS", name: "Anant Raj Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Anant Raj", "Anantraj", "Data Center Parks", "Manesar DC", "Panchkula DC"] },
+  { symbol: "SCHNEIDER.NS", name: "Schneider Electric Infrastructure", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Schneider", "Schneider Electric", "DC Cooling", "Precision Cooling", "DC Switchgear"] },
+  { symbol: "AURIONPRO.NS", name: "Aurionpro Solutions Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Aurionpro", "Tier-4 DC", "DC Build", "Data Center EPC"] },
+  { symbol: "TECHNOE.NS", name: "Techno Electric & Engineering Co", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Techno Electric", "Techno", "Chennai DC", "Green Data Center"] },
+  { symbol: "TATACOMM.NS", name: "Tata Communications Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Tata Comm", "VSNL", "Data Centers", "Subsea Cables", "Cloud Interconnect"] },
+  { symbol: "BBOX.NS", name: "Black Box Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Black Box", "AGC Networks", "DC Cabling", "Hyperscale Interconnect"] },
+  { symbol: "KAYNES.NS", name: "Kaynes Technology India Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Kaynes", "Kaynes Tech", "Server Boards", "EMS", "AI Server EMS"] },
+  { symbol: "CYIENTDLM.NS", name: "Cyient DLM Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["Cyient DLM", "Cyient", "DC Power Units", "High Density Compute"] },
+  { symbol: "STLTECH.NS", name: "Sterlite Technologies Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["STL", "Sterlite Tech", "Optical Interconnect", "DC Fiber", "Ribbon Cable"] },
+  { symbol: "DLINKINDIA.NS", name: "D-Link India Ltd", sector: "Data Centers & AI Cloud Infra", exchange: "NSE", aliases: ["D-Link", "DLink", "DC Switches", "Ethernet Switches"] },
+
+  // --- BANKING & PSU (From Heatmap) ---
+  { symbol: "FEDERALBNK.NS", name: "Federal Bank Ltd", sector: "Banking (Private & PSU)", exchange: "NSE", aliases: ["Federal Bank", "Fed Bank"] },
+  { symbol: "CANBK.NS", name: "Canara Bank", sector: "Banking (Private & PSU)", exchange: "NSE", aliases: ["Canara Bank", "Canara"] },
+  { symbol: "IDFCFIRSTB.NS", name: "IDFC First Bank Ltd", sector: "Banking (Private & PSU)", exchange: "NSE", aliases: ["IDFC First", "IDFC Bank", "Vaidyanathan"] },
+  { symbol: "IOB.NS", name: "Indian Overseas Bank", sector: "Banking (Private & PSU)", exchange: "NSE", aliases: ["IOB", "Indian Overseas"] },
+
+  // --- FINANCIAL SERVICES & NBFCS (From Heatmap) ---
+  { symbol: "M&MFIN.NS", name: "Mahindra & Mahindra Financial Services", sector: "Financial Services & NBFCs", exchange: "NSE", aliases: ["M&M Fin", "Mahindra Finance"] },
+  { symbol: "IREDA.NS", name: "Indian Renewable Energy Dev Agency", sector: "Financial Services & NBFCs", exchange: "NSE", aliases: ["IREDA", "Renewable Energy Finance"] },
+  { symbol: "MANAPPURAM.NS", name: "Manappuram Finance Ltd", sector: "Financial Services & NBFCs", exchange: "NSE", aliases: ["Manappuram", "Gold Loan"] },
+  { symbol: "SUNDARMFIN.NS", name: "Sundaram Finance Ltd", sector: "Financial Services & NBFCs", exchange: "NSE", aliases: ["Sundaram Finance", "Sundaram"] },
+
+  // --- POWER & RENEWABLE (From Heatmap) ---
+  { symbol: "TATAPOWER.NS", name: "Tata Power Company Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["Tata Power", "TPCL", "EV Charging"] },
+  { symbol: "JSWENERGY.NS", name: "JSW Energy Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["JSW Energy"] },
+  { symbol: "NHPC.NS", name: "NHPC Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["NHPC", "Hydro Power"] },
+  { symbol: "TORNTPOWER.NS", name: "Torrent Power Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["Torrent Power"] },
+  { symbol: "SJVN.NS", name: "SJVN Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["SJVN", "Satluj Jal Vidyut"] },
+  { symbol: "NLCINDIA.NS", name: "NLC India Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["NLC India", "Neyveli Lignite"] },
+  { symbol: "CESC.NS", name: "CESC Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["CESC", "Calcutta Electric"] },
+  { symbol: "SUZLON.NS", name: "Suzlon Energy Ltd", sector: "Power & Renewable", exchange: "NSE", aliases: ["Suzlon", "Wind Energy"] },
+
+  // --- OIL & GAS LUBRICANTS (From Heatmap) ---
+  { symbol: "CASTROLIND.NS", name: "Castrol India Ltd", sector: "Oil, Gas & Energy", exchange: "NSE", aliases: ["Castrol", "Lubricants"] },
+
+  // --- AUTOMOBILE & AUTO PARTS (From Heatmap) ---
+  { symbol: "BAJAJ-AUTO.NS", name: "Bajaj Auto Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Bajaj Auto", "Pulsar", "Chetak"] },
+  { symbol: "EICHERMOT.NS", name: "Eicher Motors Ltd (Royal Enfield)", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Eicher", "Royal Enfield", "Bullet"] },
+  { symbol: "TVSMOTOR.NS", name: "TVS Motor Company Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["TVS", "TVS Motor", "Apache", "iQube"] },
+  { symbol: "HEROMOTOCO.NS", name: "Hero MotoCorp Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Hero", "Hero Moto", "Splendor"] },
+  { symbol: "MOTHERSON.NS", name: "Samvardhana Motherson International", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Motherson", "Motherson Sumi", "Wiring Harness"] },
+  { symbol: "CUMMINSIND.NS", name: "Cummins India Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Cummins", "Cummins India", "Diesel Engines"] },
+  { symbol: "BOSCHLTD.NS", name: "Bosch Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Bosch", "Auto Components"] },
+  { symbol: "TIINDIA.NS", name: "Tube Investments of India Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["TI India", "Tube Investments", "Murugappa"] },
+  { symbol: "ASHOKLEY.NS", name: "Ashok Leyland Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Ashok Leyland", "Leyland", "Trucks", "Hinduja"] },
+  { symbol: "SCHAEFFLER.NS", name: "Schaeffler India Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Schaeffler", "FAG Bearings"] },
+  { symbol: "BALKRISIND.NS", name: "Balkrishna Industries Ltd (BKT)", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Balkrishna", "BKT", "Off Highway Tyres"] },
+  { symbol: "BHARATFORG.NS", name: "Bharat Forge Ltd", sector: "Automobile & Auto Parts", exchange: "NSE", aliases: ["Bharat Forge", "Kalyani", "Artillery", "Forging"] },
+
+  // --- PHARMA & HEALTHCARE (From Heatmap) ---
+  { symbol: "AUROPHARMA.NS", name: "Aurobindo Pharma Ltd", sector: "Pharma & Healthcare", exchange: "NSE", aliases: ["Aurobindo", "Aurobindo Pharma"] },
+
+  // --- FMCG (From Heatmap) ---
+  { symbol: "PGHH.NS", name: "Procter & Gamble Hygiene and Health Care", sector: "FMCG & Consumer Goods", exchange: "NSE", aliases: ["P&G", "PGHH", "Whisper", "Vicks"] },
+  { symbol: "AWL.NS", name: "Adani Wilmar Ltd (Fortune)", sector: "FMCG & Consumer Goods", exchange: "NSE", aliases: ["Adani Wilmar", "Fortune", "Edible Oil"] },
+  { symbol: "JUBLFOOD.NS", name: "Jubilant FoodWorks Ltd (Domino's)", sector: "FMCG & Consumer Goods", exchange: "NSE", aliases: ["Jubilant", "Dominos", "Pizza", "Popeyes"] },
+
+  // --- METALS (From Heatmap) ---
+  { symbol: "NATIONALUM.NS", name: "National Aluminium Company Ltd (NALCO)", sector: "Metals & Mining", exchange: "NSE", aliases: ["NALCO", "National Aluminium"] },
+
+  // --- CEMENT & INFRA (From Heatmap) ---
+  { symbol: "KAJARIACER.NS", name: "Kajaria Ceramics Ltd", sector: "Cement & Building Materials", exchange: "NSE", aliases: ["Kajaria", "Ceramic Tiles"] },
+  { symbol: "RAMCOCEM.NS", name: "The Ramco Cements Ltd", sector: "Cement & Building Materials", exchange: "NSE", aliases: ["Ramco Cement", "Ramco"] },
+
+  // --- PAINTS & HOME DECOR (From Heatmap) ---
+  { symbol: "SUPREMEIND.NS", name: "Supreme Industries Ltd", sector: "Paints & Home Decor", exchange: "NSE", aliases: ["Supreme Industries", "Plastic Pipes"] },
+  { symbol: "CENTURYPLY.NS", name: "Century Plyboards (India) Ltd", sector: "Paints & Home Decor", exchange: "NSE", aliases: ["Century Ply", "Century Plyboards"] },
+
+  // --- TELECOM & NETWORKING (From Heatmap) ---
+  { symbol: "ITI.NS", name: "ITI Ltd", sector: "Telecom & Networking", exchange: "NSE", aliases: ["ITI", "Indian Telephone Industries"] },
+  { symbol: "TEJASNET.NS", name: "Tejas Networks Ltd (Tata)", sector: "Telecom & Networking", exchange: "NSE", aliases: ["Tejas", "Tejas Networks", "Optical Networking"] },
+  { symbol: "TTML.NS", name: "Tata Teleservices (Maharashtra) Ltd", sector: "Telecom & Networking", exchange: "NSE", aliases: ["TTML", "Tata Teleservices"] },
+  { symbol: "HFCL.NS", name: "HFCL Ltd (Himachal Futuristic)", sector: "Telecom & Networking", exchange: "NSE", aliases: ["HFCL", "Optical Fiber Cable"] },
+
+  // --- CONSUMER DURABLES & ELECTRONICS (From Heatmap) ---
+  { symbol: "DIXON.NS", name: "Dixon Technologies (India) Ltd", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Dixon", "Dixon Tech", "Mobile EMS", "Electronics"] },
+  { symbol: "AMBER.NS", name: "Amber Enterprises India Ltd", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Amber", "Amber Enterprises", "AC Components", "HVAC"] },
+  { symbol: "VOLTAS.NS", name: "Voltas Ltd (Tata)", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Voltas", "Tata AC", "Air Conditioners"] },
+  { symbol: "HAVELLS.NS", name: "Havells India Ltd", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Havells", "Lloyd", "Crabtree", "Switchgear"] },
+  { symbol: "POLYCAB.NS", name: "Polycab India Ltd", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Polycab", "Cables", "Wires"] },
+  { symbol: "CROMPTON.NS", name: "Crompton Greaves Consumer Electricals", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Crompton", "Crompton Greaves", "Fans"] },
+  { symbol: "BLUESTARCO.NS", name: "Blue Star Ltd", sector: "Consumer Durables & Electronics", exchange: "NSE", aliases: ["Blue Star", "Commercial Refrigeration", "AC"] },
+
+  // --- HOTELS & HOSPITALITY (From Heatmap) ---
+  { symbol: "INDHOTEL.NS", name: "The Indian Hotels Company Ltd (Taj)", sector: "Hotels & Hospitality", exchange: "NSE", aliases: ["Taj Hotels", "IHCL", "Indian Hotels", "Ginger", "Vivanta"] },
+  { symbol: "LEMONTREE.NS", name: "Lemon Tree Hotels Ltd", sector: "Hotels & Hospitality", exchange: "NSE", aliases: ["Lemon Tree", "Lemon Tree Hotels"] },
+  { symbol: "EIHAHOTELS.NS", name: "EIH Associated Hotels Ltd (Oberoi)", sector: "Hotels & Hospitality", exchange: "NSE", aliases: ["Oberoi", "EIH", "Trident"] },
+  { symbol: "CHALET.NS", name: "Chalet Hotels Ltd", sector: "Hotels & Hospitality", exchange: "NSE", aliases: ["Chalet", "Chalet Hotels", "Marriott Partner"] },
+
+  // --- SPECIALTY CHEMICALS (From Heatmap) ---
+  { symbol: "AARTIIND.NS", name: "Aarti Industries Ltd", sector: "Chemicals & Specialty Materials", exchange: "NSE", aliases: ["Aarti", "Aarti Industries", "Benzene Chemistry"] },
 
   // --- MAJOR US / GLOBAL TECH LEADERS ---
   { symbol: "AAPL", name: "Apple Inc.", sector: "Consumer Technology", exchange: "NASDAQ", aliases: ["Apple", "iPhone", "Mac"] },
@@ -203,4 +299,23 @@ export function searchStockDirectory(query: string, limit = 8): StockDirectoryIt
   }
 
   return results;
+}
+
+export const SYMBOL_ALIAS_MAP: Record<string, string> = {
+  "SRITIND.NS": "SRIT.NS",
+  "SRITIND": "SRIT.NS",
+  "SRITINDIA.NS": "SRIT.NS",
+  "SRITINDIA": "SRIT.NS",
+  "SRIT": "SRIT.NS",
+};
+
+export function resolveStockSymbol(symbol: string): string {
+  if (!symbol) return symbol;
+  const upper = symbol.trim().toUpperCase();
+  if (SYMBOL_ALIAS_MAP[upper]) return SYMBOL_ALIAS_MAP[upper];
+  if (upper.endsWith(".NS")) {
+    const bare = upper.slice(0, -3);
+    if (SYMBOL_ALIAS_MAP[bare]) return SYMBOL_ALIAS_MAP[bare];
+  }
+  return upper;
 }

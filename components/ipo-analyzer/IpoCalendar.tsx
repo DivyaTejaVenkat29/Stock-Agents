@@ -16,8 +16,17 @@ import {
   ExternalLink,
   Sparkles,
   Layers,
+  X,
+  Info,
+  BarChart3,
+  CheckCircle2,
+  AlertTriangle,
+  Flame,
+  ShieldCheck,
+  Target,
 } from "lucide-react";
-import type { CalendarEvent } from "./types";
+import type { CalendarEvent, IPOVerdict } from "./types";
+import { VERDICT_CONFIG } from "./types";
 
 interface IpoCalendarProps {
   events: CalendarEvent[];
@@ -92,6 +101,9 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [selectedSegment, setSelectedSegment] = useState<string>("ALL");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDateMilestoneFilter, setSelectedDateMilestoneFilter] = useState<string>("ALL");
+
+  const [selectedIpoModal, setSelectedIpoModal] = useState<CalendarEvent | null>(null);
 
   const monthName = new Date(currentYear, currentMonth).toLocaleString("en-US", {
     month: "long",
@@ -112,7 +124,7 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
       const typeMatch = selectedType === "ALL" || ev.type === selectedType;
-      const isSme = ev.category === "SME" || ev.company.toLowerCase().includes("sme");
+      const isSme = ev.segment === "SME" || ev.category === "SME" || ev.company.toLowerCase().includes("sme") || (ev.lot_size || 0) >= 400;
       const segmentMatch =
         selectedSegment === "ALL" ||
         (selectedSegment === "MAINBOARD" && !isSme) ||
@@ -161,15 +173,50 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
     setSelectedDate(
       `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
     );
+    setSelectedDateMilestoneFilter("ALL");
   };
 
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   const activeDateEvents = selectedDate ? eventsByDate[selectedDate] || [] : [];
 
+  const displayedActiveDateEvents = useMemo(() => {
+    if (selectedDateMilestoneFilter === "ALL") return activeDateEvents;
+    if (selectedDateMilestoneFilter === "Refund/Demat") {
+      return activeDateEvents.filter(
+        (ev) => ev.type === "Refund" || ev.type === "Demat Credit"
+      );
+    }
+    return activeDateEvents.filter((ev) => ev.type === selectedDateMilestoneFilter);
+  }, [activeDateEvents, selectedDateMilestoneFilter]);
+
+  const selectedDateCounts = useMemo(() => {
+    const counts = {
+      closes: 0,
+      allotment: 0,
+      opens: 0,
+      listing: 0,
+      refundDemat: 0,
+    };
+    for (const ev of activeDateEvents) {
+      if (ev.type === "IPO Closes") counts.closes++;
+      else if (ev.type === "Allotment") counts.allotment++;
+      else if (ev.type === "IPO Opens") counts.opens++;
+      else if (ev.type === "Listing") counts.listing++;
+      else if (ev.type === "Refund" || ev.type === "Demat Credit") counts.refundDemat++;
+    }
+    return counts;
+  }, [activeDateEvents]);
+
+  const handleOpenIpoInfo = (ev: CalendarEvent) => {
+    setSelectedIpoModal(ev);
+  };
+
   const handleNavigateToIpo = (ev: CalendarEvent) => {
     if (ev.id) {
       router.push(`/ipo-analyzer/${ev.id}`);
+    } else {
+      setSelectedIpoModal(ev);
     }
   };
 
@@ -370,10 +417,10 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedDate(dateStr);
-                        handleNavigateToIpo(ev);
+                        handleOpenIpoInfo(ev);
                       }}
                       className={`w-full text-left rounded px-1.5 py-0.5 text-[9px] font-mono font-bold border transition-transform hover:scale-[1.02] flex items-center gap-1 ${cfg.bgClass} ${cfg.borderClass} ${cfg.textClass}`}
-                      title={`${ev.company} — ${ev.type} (${ev.category || "Mainboard"})\nClick to view full analysis`}
+                      title={`${ev.company} — ${ev.type} (${ev.category || "Mainboard"})\nClick to view IPO info & analysis`}
                     >
                       <Icon className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate font-semibold">{ev.company.replace(" Ltd", "").replace(" Limited", "")}</span>
@@ -396,32 +443,157 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
         })}
       </div>
 
-      {/* Selected Day Milestone Details Drawer / Modal Panel */}
+      {/* Selected Day Milestone Details Drawer */}
       {selectedDate && (
-        <div className="rounded-xl border border-blue-500/30 bg-surface-2/90 p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center justify-between border-b border-border/50 pb-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-blue-400" />
-              <h4 className="font-mono text-sm font-bold text-foreground">
-                Milestones for {new Date(selectedDate + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-              </h4>
+        <div className="rounded-xl border border-blue-500/30 bg-surface-2/95 p-4 sm:p-5 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+          {/* Drawer Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/50 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-blue-400" />
+                <h4 className="font-mono text-base font-bold text-foreground">
+                  Milestones for {new Date(selectedDate + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                </h4>
+              </div>
+              <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
+                Detailed breakdown of IPO closes, allotment finalizations, openings, and listing debuts on this date.
+              </p>
             </div>
             <button
               type="button"
               onClick={() => setSelectedDate(null)}
-              className="text-xs font-mono text-muted-foreground hover:text-foreground hover:underline"
+              className="self-start sm:self-auto text-xs font-mono text-muted-foreground hover:text-foreground hover:underline px-2.5 py-1 rounded bg-surface-3 border border-border"
             >
               Close Drawer ✕
             </button>
           </div>
 
-          {activeDateEvents.length === 0 ? (
+          {/* Milestone Overview Badges Bar */}
+          {activeDateEvents.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {selectedDateCounts.closes > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 px-2.5 py-1 text-xs font-mono font-bold text-amber-400">
+                  <Clock className="h-3.5 w-3.5" />
+                  <span>{selectedDateCounts.closes} IPO{selectedDateCounts.closes > 1 ? "s" : ""} Closing Today (Bidding Cut-off)</span>
+                </div>
+              )}
+              {selectedDateCounts.allotment > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-blue-500/15 border border-blue-500/40 px-2.5 py-1 text-xs font-mono font-bold text-blue-400">
+                  <FileCheck2 className="h-3.5 w-3.5" />
+                  <span>{selectedDateCounts.allotment} Allotment{selectedDateCounts.allotment > 1 ? "s" : ""} Finalizing</span>
+                </div>
+              )}
+              {selectedDateCounts.opens > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 text-xs font-mono font-bold text-emerald-400">
+                  <Rocket className="h-3.5 w-3.5" />
+                  <span>{selectedDateCounts.opens} IPO{selectedDateCounts.opens > 1 ? "s" : ""} Opening</span>
+                </div>
+              )}
+              {selectedDateCounts.listing > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 px-2.5 py-1 text-xs font-mono font-bold text-rose-400">
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  <span>{selectedDateCounts.listing} Listing Debut{selectedDateCounts.listing > 1 ? "s" : ""}</span>
+                </div>
+              )}
+              {selectedDateCounts.refundDemat > 0 && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-purple-500/15 border border-purple-500/40 px-2.5 py-1 text-xs font-mono font-bold text-purple-400">
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{selectedDateCounts.refundDemat} Refund / Demat Credit</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-Filter Pills for Selected Day */}
+          {activeDateEvents.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 pb-1 border-b border-border/40">
+              <span className="text-[11px] font-mono text-muted-foreground mr-1">Filter by milestone:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedDateMilestoneFilter("ALL")}
+                className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                  selectedDateMilestoneFilter === "ALL"
+                    ? "bg-blue-600 text-white font-bold"
+                    : "bg-surface-3 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                All ({activeDateEvents.length})
+              </button>
+              {selectedDateCounts.closes > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDateMilestoneFilter("IPO Closes")}
+                  className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                    selectedDateMilestoneFilter === "IPO Closes"
+                      ? "bg-amber-500 text-black font-bold"
+                      : "bg-surface-3 text-amber-400 hover:bg-amber-500/20"
+                  }`}
+                >
+                  IPOs Closing ({selectedDateCounts.closes})
+                </button>
+              )}
+              {selectedDateCounts.allotment > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDateMilestoneFilter("Allotment")}
+                  className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                    selectedDateMilestoneFilter === "Allotment"
+                      ? "bg-blue-500 text-white font-bold"
+                      : "bg-surface-3 text-blue-400 hover:bg-blue-500/20"
+                  }`}
+                >
+                  Allotment Details ({selectedDateCounts.allotment})
+                </button>
+              )}
+              {selectedDateCounts.opens > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDateMilestoneFilter("IPO Opens")}
+                  className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                    selectedDateMilestoneFilter === "IPO Opens"
+                      ? "bg-emerald-500 text-black font-bold"
+                      : "bg-surface-3 text-emerald-400 hover:bg-emerald-500/20"
+                  }`}
+                >
+                  IPOs Opening ({selectedDateCounts.opens})
+                </button>
+              )}
+              {selectedDateCounts.listing > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDateMilestoneFilter("Listing")}
+                  className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                    selectedDateMilestoneFilter === "Listing"
+                      ? "bg-rose-500 text-white font-bold"
+                      : "bg-surface-3 text-rose-400 hover:bg-rose-500/20"
+                  }`}
+                >
+                  Listing Debuts ({selectedDateCounts.listing})
+                </button>
+              )}
+              {selectedDateCounts.refundDemat > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDateMilestoneFilter("Refund/Demat")}
+                  className={`rounded px-2 py-0.5 text-xs font-mono font-medium transition-colors ${
+                    selectedDateMilestoneFilter === "Refund/Demat"
+                      ? "bg-purple-500 text-white font-bold"
+                      : "bg-surface-3 text-purple-400 hover:bg-purple-500/20"
+                  }`}
+                >
+                  Refund / Demat ({selectedDateCounts.refundDemat})
+                </button>
+              )}
+            </div>
+          )}
+
+          {displayedActiveDateEvents.length === 0 ? (
             <p className="text-xs text-muted-foreground py-2 font-mono">
-              No IPO milestones scheduled on this date. Select another date from the calendar.
+              No IPO milestones matching your filter on this date.
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
-              {activeDateEvents.map((ev, idx) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+              {displayedActiveDateEvents.map((ev, idx) => {
                 const cfg = EVENT_CONFIG[ev.type] || {
                   label: ev.type,
                   icon: CalendarIcon,
@@ -432,30 +604,75 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
                 };
                 const Icon = cfg.icon;
 
+                const isClosing = ev.type === "IPO Closes";
+                const isAllotment = ev.type === "Allotment";
+                const isOpening = ev.type === "IPO Opens";
+                const isListing = ev.type === "Listing";
+
                 return (
                   <div
                     key={`detail-${ev.company}-${ev.type}-${idx}`}
-                    className={`rounded-lg border p-3.5 flex flex-col justify-between gap-3 bg-surface-1/90 transition-all hover:border-blue-500/50 hover:shadow-lg ${cfg.borderClass}`}
+                    className={`rounded-xl border p-4 flex flex-col justify-between gap-3.5 bg-surface-1/95 transition-all hover:border-blue-500/50 hover:shadow-xl ${cfg.borderClass}`}
                   >
-                    <div>
-                      {/* Top Header: Badge + Category */}
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold border ${cfg.bgClass} ${cfg.borderClass} ${cfg.textClass}`}>
-                          <Icon className="h-3 w-3" />
+                    <div className="space-y-3">
+                      {/* Top Header: Milestone Badge + Category */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-mono font-bold border ${cfg.bgClass} ${cfg.borderClass} ${cfg.textClass}`}>
+                          <Icon className="h-3.5 w-3.5" />
                           <span>{ev.type}</span>
                         </span>
                         <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[9px] font-mono font-semibold text-muted-foreground uppercase border border-border">
-                          {ev.category === "SME" ? "SME Platform" : "Mainboard"}
+                          {ev.segment === "SME" || ev.category === "SME" || (ev.lot_size || 0) >= 400 ? "SME Platform" : "Mainboard"}
                         </span>
                       </div>
 
-                      {/* Company Name */}
-                      <h5 className="font-mono text-sm font-bold text-foreground tracking-tight hover:text-blue-400 transition-colors">
-                        {ev.company}
-                      </h5>
+                      {/* Milestone Alert / Context Banner */}
+                      {isClosing && (
+                        <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] font-mono text-amber-400 font-semibold flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span>Final Bidding Day — Cut-off 5:00 PM IST</span>
+                        </div>
+                      )}
+                      {isAllotment && (
+                        <div className="rounded-lg bg-blue-500/10 border border-blue-500/30 px-2.5 py-1.5 text-[11px] font-mono text-blue-400 font-semibold flex items-center gap-1.5">
+                          <FileCheck2 className="h-3.5 w-3.5 shrink-0" />
+                          <span>Basis of Allotment Announcement</span>
+                        </div>
+                      )}
+                      {isOpening && (
+                        <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1.5 text-[11px] font-mono text-emerald-400 font-semibold flex items-center gap-1.5">
+                          <Rocket className="h-3.5 w-3.5 shrink-0" />
+                          <span>IPO Bidding Opens (10:00 AM IST)</span>
+                        </div>
+                      )}
+                      {isListing && (
+                        <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[11px] font-mono text-rose-400 font-semibold flex items-center gap-1.5">
+                          <TrendingUp className="h-3.5 w-3.5 shrink-0" />
+                          <span>Stock Listing Debut (BSE &amp; NSE)</span>
+                        </div>
+                      )}
 
-                      {/* Quick Metrics */}
-                      <div className="grid grid-cols-2 gap-2 mt-2.5 text-[11px] font-mono text-muted-foreground bg-surface-2/70 p-2 rounded border border-border/40">
+                      {/* Company Name & Sector */}
+                      <div>
+                        <h5 className="font-mono text-sm font-bold text-foreground tracking-tight hover:text-blue-400 transition-colors">
+                          {ev.company}
+                        </h5>
+                        <div className="flex items-center gap-2 mt-0.5 text-[10px] font-mono text-muted-foreground">
+                          {ev.symbol && <span className="text-blue-400 font-semibold">{ev.symbol}</span>}
+                          {ev.sector && <span>• {ev.sector}</span>}
+                        </div>
+                      </div>
+
+                      {/* Milestone-Specific Action Guidance */}
+                      {ev.guidance && (
+                        <div className="rounded-lg bg-surface-2/90 p-2.5 border border-border/60 text-[11px] font-mono text-muted-foreground leading-relaxed">
+                          <span className="text-foreground/90 font-medium block mb-0.5">📌 Schedule Info:</span>
+                          {ev.guidance}
+                        </div>
+                      )}
+
+                      {/* Financials & Issue Metrics */}
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-muted-foreground bg-surface-2/70 p-2.5 rounded-lg border border-border/40">
                         {ev.issue_price && (
                           <div>
                             <span className="text-[9px] text-muted-foreground/70 block">Issue Price</span>
@@ -474,24 +691,45 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
                             <span className="text-foreground font-semibold">₹{ev.issue_size_cr} Cr</span>
                           </div>
                         )}
-                        {ev.gmp_percentage !== undefined && ev.gmp_percentage !== null && ev.gmp_percentage > 0 && (
+                        {ev.gmp_percentage !== undefined && ev.gmp_percentage !== null && ev.gmp_percentage > 0 ? (
                           <div>
                             <span className="text-[9px] text-muted-foreground/70 block">Live GMP</span>
-                            <span className="text-emerald-400 font-bold">+{ev.gmp_percentage}%</span>
+                            <span className="text-emerald-400 font-bold">+{ev.gmp_percentage}% (₹{ev.gmp_amount || 0})</span>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="text-[9px] text-muted-foreground/70 block">Total Subscribed</span>
+                            <span className="text-blue-400 font-semibold">{ev.total_subscription || 0}x</span>
+                          </div>
+                        )}
+                        {ev.registrar && isAllotment && (
+                          <div className="col-span-2 pt-1 border-t border-border/40">
+                            <span className="text-[9px] text-muted-foreground/70 block">Registrar</span>
+                            <span className="text-foreground font-medium">{ev.registrar}</span>
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Action Link Button */}
-                    <button
-                      type="button"
-                      onClick={() => handleNavigateToIpo(ev)}
-                      className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3 py-2 text-xs font-mono font-bold text-white transition-colors shadow-sm"
-                    >
-                      <span>Analyze IPO &amp; Rationale</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                    {/* Action Buttons */}
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenIpoInfo(ev)}
+                        className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-surface-3 hover:bg-surface-4 px-2.5 py-1.5 text-xs font-mono font-bold text-foreground transition-colors border border-border"
+                      >
+                        <Info className="h-3.5 w-3.5 text-blue-400" />
+                        <span>{isAllotment ? "Allotment & IPO Info" : "Quick Info"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleNavigateToIpo(ev)}
+                        className="flex-1 flex items-center justify-center gap-1 rounded-lg bg-blue-600 hover:bg-blue-500 px-2.5 py-1.5 text-xs font-mono font-bold text-white transition-colors shadow-sm"
+                      >
+                        <span>Full Analysis</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -499,6 +737,216 @@ export default function IpoCalendar({ events }: IpoCalendarProps) {
           )}
         </div>
       )}
+
+      {/* Interactive IPO Quick-View Modal */}
+      {selectedIpoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in duration-200">
+          <div className="relative w-full max-w-2xl rounded-2xl border border-blue-500/40 bg-surface-1 shadow-2xl p-6 space-y-5 text-foreground">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-border/60 pb-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-blue-500/20 text-blue-400 px-2 py-0.5 text-[10px] font-mono font-bold border border-blue-500/40">
+                    {selectedIpoModal.segment === "SME" || selectedIpoModal.category === "SME" || (selectedIpoModal.lot_size || 0) >= 400 ? "SME IPO" : "MAINBOARD IPO"}
+                  </span>
+                  {selectedIpoModal.status && (
+                    <span className="rounded bg-surface-3 text-muted-foreground px-2 py-0.5 text-[10px] font-mono font-bold border border-border">
+                      {selectedIpoModal.status}
+                    </span>
+                  )}
+                  {selectedIpoModal.ai_verdict && (
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-mono font-bold border ${
+                        selectedIpoModal.ai_verdict === "SUBSCRIBE"
+                          ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
+                          : selectedIpoModal.ai_verdict === "AVOID"
+                          ? "bg-rose-500/20 text-rose-400 border-rose-500/40"
+                          : "bg-amber-500/20 text-amber-400 border-amber-500/40"
+                      }`}
+                    >
+                      AI Verdict: {selectedIpoModal.ai_verdict.replace(/_/g, " ")}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-mono text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                  {selectedIpoModal.company}
+                  {selectedIpoModal.symbol && (
+                    <span className="text-xs font-normal text-muted-foreground">({selectedIpoModal.symbol})</span>
+                  )}
+                </h3>
+                {selectedIpoModal.sector && (
+                  <p className="text-xs font-mono text-muted-foreground">
+                    Sector: <span className="text-foreground font-medium">{selectedIpoModal.sector}</span>
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedIpoModal(null)}
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface-3 hover:text-foreground transition-colors"
+                title="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Core IPO Financials & Issue Metrics Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+              <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                <div className="text-[10px] text-muted-foreground uppercase">Issue Price</div>
+                <div className="text-sm font-bold text-foreground mt-0.5">
+                  {selectedIpoModal.issue_price || "TBA"}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                <div className="text-[10px] text-muted-foreground uppercase">Lot Size</div>
+                <div className="text-sm font-bold text-foreground mt-0.5">
+                  {selectedIpoModal.lot_size ? `${selectedIpoModal.lot_size} Shares` : "TBA"}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                <div className="text-[10px] text-muted-foreground uppercase">Issue Size</div>
+                <div className="text-sm font-bold text-foreground mt-0.5">
+                  {selectedIpoModal.issue_size_cr ? `₹${selectedIpoModal.issue_size_cr} Cr` : "TBA"}
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                <div className="text-[10px] text-muted-foreground uppercase">Live GMP</div>
+                <div className="text-sm font-bold text-emerald-400 mt-0.5 flex items-center gap-1">
+                  {selectedIpoModal.gmp_percentage !== undefined && selectedIpoModal.gmp_percentage !== null && selectedIpoModal.gmp_percentage > 0 ? (
+                    <>
+                      <Flame className="h-3.5 w-3.5 text-amber-400" />
+                      +{selectedIpoModal.gmp_percentage}% (₹{selectedIpoModal.gmp_amount || 0})
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">0% (Neutral)</span>
+                  )}
+                </div>
+              </div>
+
+              {selectedIpoModal.fresh_issue_cr !== undefined && selectedIpoModal.fresh_issue_cr !== null && (
+                <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                  <div className="text-[10px] text-muted-foreground uppercase">Fresh Issue</div>
+                  <div className="text-sm font-bold text-cyan-400 mt-0.5">
+                    ₹{selectedIpoModal.fresh_issue_cr} Cr
+                  </div>
+                </div>
+              )}
+
+              {selectedIpoModal.ofs_size_cr !== undefined && selectedIpoModal.ofs_size_cr !== null && (
+                <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                  <div className="text-[10px] text-muted-foreground uppercase">OFS Portion</div>
+                  <div className="text-sm font-bold text-amber-400 mt-0.5">
+                    ₹{selectedIpoModal.ofs_size_cr} Cr
+                  </div>
+                </div>
+              )}
+
+              {selectedIpoModal.total_subscription !== undefined && selectedIpoModal.total_subscription !== null && (
+                <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                  <div className="text-[10px] text-muted-foreground uppercase">Total Subscription</div>
+                  <div className="text-sm font-bold text-blue-400 mt-0.5">
+                    {selectedIpoModal.total_subscription}x
+                  </div>
+                </div>
+              )}
+
+              {selectedIpoModal.pe_ratio !== undefined && selectedIpoModal.pe_ratio !== null && (
+                <div className="rounded-lg bg-surface-2 p-3 border border-border">
+                  <div className="text-[10px] text-muted-foreground uppercase">P/E vs Industry</div>
+                  <div className="text-sm font-bold text-foreground mt-0.5">
+                    {selectedIpoModal.pe_ratio}x <span className="text-xs text-muted-foreground font-normal">(Ind: {selectedIpoModal.industry_pe || "—"}x)</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Timeline Breakdown */}
+            <div className="rounded-xl bg-surface-2/60 border border-border p-3.5 space-y-2.5 font-mono">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-blue-400" />
+                  <span>IPO Schedule &amp; Allotment Milestones</span>
+                </div>
+                {selectedIpoModal.registrar && (
+                  <span className="text-[10px] text-muted-foreground">
+                    Registrar: <span className="text-foreground font-semibold">{selectedIpoModal.registrar}</span>
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-1">
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Issue Opens</span>
+                  <span className="font-semibold text-emerald-400">{selectedIpoModal.open_date || selectedIpoModal.date}</span>
+                </div>
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Issue Closes (Cutoff)</span>
+                  <span className="font-semibold text-amber-400">{selectedIpoModal.close_date || "—"}</span>
+                </div>
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Basis of Allotment</span>
+                  <span className="font-semibold text-blue-400">{selectedIpoModal.allotment_date || "—"}</span>
+                </div>
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Refund Initiation</span>
+                  <span className="font-semibold text-purple-400">{selectedIpoModal.refund_date || "—"}</span>
+                </div>
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Demat Credit</span>
+                  <span className="font-semibold text-cyan-400">{selectedIpoModal.demat_date || "—"}</span>
+                </div>
+                <div className="bg-surface-1/80 p-2 rounded border border-border/50">
+                  <span className="text-[10px] text-muted-foreground block">Listing Debut</span>
+                  <span className="font-semibold text-rose-400">{selectedIpoModal.listing_date || "—"}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* AI Summary / Rationale */}
+            {selectedIpoModal.llm_summary && (
+              <div className="rounded-xl bg-blue-950/20 border border-blue-500/30 p-3.5 space-y-1.5 font-mono">
+                <div className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI Valuation &amp; Recommendation Overview</span>
+                </div>
+                <p className="text-xs text-foreground/90 leading-relaxed">
+                  {selectedIpoModal.llm_summary}
+                </p>
+              </div>
+            )}
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-end gap-3 pt-2 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setSelectedIpoModal(null)}
+                className="rounded-lg bg-surface-3 hover:bg-surface-4 px-4 py-2 text-xs font-mono font-semibold text-muted-foreground hover:text-foreground transition-colors border border-border"
+              >
+                Close
+              </button>
+              {selectedIpoModal.id && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = selectedIpoModal.id;
+                    setSelectedIpoModal(null);
+                    router.push(`/ipo-analyzer/${id}`);
+                  }}
+                  className="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-xs font-mono font-bold text-white transition-colors shadow-lg shadow-blue-500/20"
+                >
+                  <span>Open Full 360° Analysis</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

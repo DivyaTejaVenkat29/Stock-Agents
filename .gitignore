@@ -48,4 +48,12 @@ backend/.venv/
 *$py.class
 *.db
 *.sqlite3
+*.db-shm
+*.db-wal
+*.gguf
+trading_agents/fine_tuned_trading_llm_merged.Q4_K_M.gguf
+trading_agents/models/
 .claude/
+scratch/
+backend/jio_sms_config.json
+

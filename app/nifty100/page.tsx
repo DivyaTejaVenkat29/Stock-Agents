@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Target, Search, ArrowUpRight, ArrowLeft, Filter, Sparkles, LineChart, HelpCircle, Activity, CandlestickChart } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import PageFilterBar from "@/components/filters/PageFilterBar";
+import FilterPillGroup from "@/components/filters/FilterPillGroup";
 import AnalystRationaleModal from "@/components/AnalystRationaleModal";
 import NiftyStockChartModal from "@/components/NiftyStockChartModal";
 import { fetchNifty100Targets } from "@/lib/api";
@@ -91,71 +93,47 @@ export default function Nifty100TargetsPage() {
             <span>{items.length} Tracked Bluechips</span>
           </div>
         </div>
-        {/* Controls Bar */}
-        <section aria-label="Controls and filters" className="rounded-lg border border-line bg-surface-1 p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative min-w-64 flex-1 sm:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Nifty 100 stock (e.g. RELIANCE, TCS, INFY, HDFC)…"
-                className="w-full rounded-md border border-line bg-surface-2 py-2 pl-9 pr-3 font-mono text-sm text-foreground placeholder:text-muted focus:border-rev focus:outline-none"
-              />
-            </div>
+        {/* Page-Specific Filter Bar */}
+        <PageFilterBar
+          title="Nifty 100 Filters"
+          badgeCount={filteredItems.length}
+          badgeLabel={`of ${items.length} stocks`}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search ticker or name (e.g. RELIANCE, TCS, INFY)…"
+          hasActiveFilters={Boolean(search || selectedSector !== "All" || upsideFilter !== "all")}
+          onResetFilters={() => {
+            setSearch("");
+            setSelectedSector("All");
+            setUpsideFilter("all");
+          }}
+        >
+          {/* Upside Filter Pills */}
+          <FilterPillGroup
+            options={[
+              { id: "all", label: "All Targets" },
+              { id: "high", label: "Upside >20%" },
+              { id: "moderate", label: "10% - 20%" },
+              { id: "low", label: "<10%" },
+            ]}
+            selectedId={upsideFilter}
+            onChange={(val) => setUpsideFilter(val as any)}
+          />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted flex items-center gap-1">
-                <Filter className="h-3.5 w-3.5" /> Filter Upside:
-              </span>
-              <button
-                type="button"
-                onClick={() => setUpsideFilter("all")}
-                className={`rounded px-3 py-1.5 text-xs font-medium border transition-colors ${
-                  upsideFilter === "all" ? "border-rev bg-rev/10 text-rev font-semibold" : "border-line bg-surface-2 text-secondary"
-                }`}
-              >
-                All Targets
-              </button>
-              <button
-                type="button"
-                onClick={() => setUpsideFilter("high")}
-                className={`rounded px-3 py-1.5 text-xs font-medium border transition-colors ${
-                  upsideFilter === "high" ? "border-up bg-up/10 text-up font-semibold" : "border-line bg-surface-2 text-secondary"
-                }`}
-              >
-                High Upside (&gt;20%)
-              </button>
-              <button
-                type="button"
-                onClick={() => setUpsideFilter("moderate")}
-                className={`rounded px-3 py-1.5 text-xs font-medium border transition-colors ${
-                  upsideFilter === "moderate" ? "border-amber-400 bg-amber-400/10 text-amber-400 font-semibold" : "border-line bg-surface-2 text-secondary"
-                }`}
-              >
-                Moderate (10-20%)
-              </button>
-            </div>
-          </div>
-
-          {/* Sector Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto terminal-scroll pb-1">
+          {/* Sector Filter Dropdown */}
+          <select
+            value={selectedSector}
+            onChange={(e) => setSelectedSector(e.target.value)}
+            aria-label="Filter by Sector"
+            className="h-8 rounded-lg border border-border bg-surface-2/80 px-2.5 text-xs font-medium text-foreground focus:border-rev focus:outline-none cursor-pointer"
+          >
             {SECTORS.map((sec) => (
-              <button
-                key={sec}
-                type="button"
-                onClick={() => setSelectedSector(sec)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  selectedSector === sec
-                    ? "border-rev bg-rev text-background font-bold shadow"
-                    : "border-line bg-surface-2 text-secondary hover:text-foreground"
-                }`}
-              >
-                {sec}
-              </button>
+              <option key={sec} value={sec} className="bg-surface-1 text-foreground">
+                {sec === "All" ? "All Sectors" : sec}
+              </option>
             ))}
-          </div>
-        </section>
+          </select>
+        </PageFilterBar>
 
         {/* Nifty 100 Cards Grid */}
         {loading ? (

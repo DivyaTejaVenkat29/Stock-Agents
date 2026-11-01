@@ -5,7 +5,7 @@
 ' ==============================================================================
 
 Set WshShell = CreateObject("WScript.Shell")
-strCurrentDir = WshShell.CurrentDirectory
+WshShell.CurrentDirectory = "d:\Stock-forecast"
 
 ' Path to Python executable in backend venv
 strPython = "d:\Stock-forecast\backend\.venv\Scripts\python.exe"

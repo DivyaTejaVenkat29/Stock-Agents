@@ -251,9 +251,13 @@ def scrape_single_chittorgarh_ipo(url: str, session: Optional[requests.Session] 
             "nii_subscription": 0.0,
             "rii_subscription": 0.0,
             "total_subscription": 0.0,
+            "business_summary": "",
+            "key_products_services": [],
+            "target_markets_clients": "",
             "data_source": "Chittorgarh.com",
             "chittorgarh_url": url,
         }
+
 
         tables = soup.find_all("table")
         for t in tables:
@@ -484,10 +488,43 @@ def scrape_single_chittorgarh_ipo(url: str, session: Optional[requests.Session] 
         except Exception:
             pass
 
+        # Extract "About Company" business summary from paragraphs
+        try:
+            paragraphs = [p.get_text(strip=True) for p in soup.find_all("p") if len(p.get_text(strip=True)) > 30]
+            about_paras = []
+            for pt in paragraphs:
+                pt_lower = pt.lower()
+                if any(k in pt_lower for k in ["incorporated in", "engaged in", "manufacturer of", "provider of", "business of", "specializes in"]):
+                    about_paras.append(pt)
+                    if len(about_paras) >= 2:
+                        break
+            if about_paras:
+                ipo_data["business_summary"] = " ".join(about_paras)
+        except Exception:
+            pass
+
+        # Fallback to Agent 5 business profiler if business summary is missing
+        if not ipo_data.get("business_summary") or not ipo_data.get("key_products_services"):
+            try:
+                import json
+                from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
+                agent_5 = IPOAnalyzerAgent()
+                biz = agent_5._generate_business_profile(ipo_data)
+                if not ipo_data.get("business_summary"):
+                    ipo_data["business_summary"] = biz.get("business_summary", "")
+                if not ipo_data.get("key_products_services"):
+                    raw_prod = biz.get("key_products_services")
+                    ipo_data["key_products_services"] = json.loads(raw_prod) if isinstance(raw_prod, str) else (raw_prod or [])
+                if not ipo_data.get("target_markets_clients"):
+                    ipo_data["target_markets_clients"] = biz.get("target_markets_clients", "")
+            except Exception:
+                pass
+
         return ipo_data
     except Exception as exc:
         logger.warning(f"Failed parsing Chittorgarh IPO {url}: {exc}")
         return None
+
 
 
 def get_all_chittorgarh_ipos(limit: int = 100, mainboard_only: bool = False, force_refresh: bool = False) -> list[dict[str, Any]]:

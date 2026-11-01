@@ -100,18 +100,21 @@ class PostMarketEvaluationAgent:
                 news_ev = trade.news_event
                 is_win = (trade.realized_pnl or 0) > 0
 
-                # Import Global Macro context for DPO training synthesis
+                # Import Global Macro & Post-Market Debrief Scrapers for Causal DPO synthesis
                 from trading_agents.scrapers.macro_scraper import MACRO_SCRAPER
+                from trading_agents.scrapers.post_market_debrief_scraper import POST_MARKET_SCRAPER
                 macro_info = MACRO_SCRAPER.get_global_macro_regime()
+                causal_debrief = POST_MARKET_SCRAPER.get_symbol_root_cause(trade.symbol)
 
                 if is_win:
                     accurate_predictions += 1
                     outcome_label = "TRUE_POSITIVE_WIN" if trade.side == "BUY" else "TRUE_NEGATIVE_WIN"
                     reward_score = 1.0
+                    debrief_note = f" Post-Market Driver [{causal_debrief.causal_tag}]: {causal_debrief.root_cause_summary}" if causal_debrief else ""
                     chosen_response = (
                         f"Action: {news_ev.trade_action if news_ev else trade.side} | "
                         f"Alignment: Successfully captured {trade.realized_pnl_pct or 0.0:+.2f}% return. "
-                        f"Macro Regime [{macro_info.regime_label}] and stock technicals validated entry."
+                        f"Macro Regime [{macro_info.regime_label}] and stock technicals validated entry.{debrief_note}"
                     )
                     alt_act = "SHORT" if (news_ev.trade_action if news_ev else trade.side) == "BUY" else "BUY"
                     rejected_response = (
@@ -120,13 +123,22 @@ class PostMarketEvaluationAgent:
                 else:
                     outcome_label = "FALSE_POSITIVE_LOSS" if trade.side == "BUY" else "FALSE_NEGATIVE_LOSS"
                     reward_score = -1.0
-                    chosen_response = (
-                        f"Action: AVOID / SHORT | Lesson: Global Macro [{macro_info.regime_label}, Crude: ${macro_info.crude_oil_price:.1f}/bbl, 10Y: {macro_info.us_10y_yield:.2f}%] "
-                        f"created broad market beta drag. Routine company catalyst was insufficient to overcome market selling. Capital protected."
-                    )
-                    rejected_response = (
-                        f"Action: {news_ev.trade_action if news_ev else trade.side} | Incurred {trade.realized_pnl_pct or 0.0:+.2f}% loss by ignoring macro headwind trap."
-                    )
+                    if causal_debrief:
+                        chosen_response = (
+                            f"Action: AVOID / CAPITAL_PROTECTION | Root-Cause Post-Mortem [{causal_debrief.causal_tag}]: {causal_debrief.root_cause_summary} "
+                            f"Global Macro was [{macro_info.regime_label}]. News headline was a trap; capital protected by standing aside."
+                        )
+                        rejected_response = (
+                            f"Action: {news_ev.trade_action if news_ev else trade.side} | Incurred {trade.realized_pnl_pct or 0.0:+.2f}% loss by buying headline catalyst and ignoring {causal_debrief.causal_tag.replace('_', ' ').lower()}."
+                        )
+                    else:
+                        chosen_response = (
+                            f"Action: AVOID / SHORT | Lesson: Global Macro [{macro_info.regime_label}, Crude: ${macro_info.crude_oil_price:.1f}/bbl, 10Y: {macro_info.us_10y_yield:.2f}%] "
+                            f"created broad market beta drag. Routine company catalyst was insufficient to overcome market selling. Capital protected."
+                        )
+                        rejected_response = (
+                            f"Action: {news_ev.trade_action if news_ev else trade.side} | Incurred {trade.realized_pnl_pct or 0.0:+.2f}% loss by ignoring macro headwind trap."
+                        )
 
                 if news_ev:
                     feedback_record = FeedbackDataset(
@@ -184,15 +196,17 @@ class PostMarketEvaluationAgent:
                 trades=closed_trades,
             )
 
-            # 4. Save evaluation record
+            # 4. Save evaluation record (robust upsert)
+            eval_date_str = str(eval_date)
             eval_record = (
                 db.query(AgentEvaluation)
-                .filter(AgentEvaluation.evaluation_date == eval_date)
+                .filter(AgentEvaluation.evaluation_date == eval_date_str)
                 .first()
             )
             if not eval_record:
-                eval_record = AgentEvaluation(evaluation_date=eval_date)
+                eval_record = AgentEvaluation(evaluation_date=eval_date_str)
                 db.add(eval_record)
+                db.flush()
 
             eval_record.total_trades = total_trades
             eval_record.winning_trades = len(winning_trades)
@@ -210,16 +224,18 @@ class PostMarketEvaluationAgent:
             # 5. Export fine-tuning dataset to JSONL
             self._append_to_jsonl(feedback_items)
 
-            # 5b. Continuous Closed-Loop Calibration: Update feedback engine parameters
+            # 5b. Continuous Closed-Loop Calibration: Update feedback engine & News Regime Impact models
             try:
                 from trading_agents.agents.feedback_engine import FEEDBACK_ENGINE
+                from trading_agents.models.news_regime_trainer import NEWS_REGIME_TRAINER
                 calib_res = FEEDBACK_ENGINE.calibrate()
+                regime_res = NEWS_REGIME_TRAINER.train()
                 logger.info(
                     f"🧠 [Agent 4] Closed-Loop Learning Auto-Calibrated: {calib_res.get('total_samples', 0)} total instances | "
-                    f"Win Rate: {calib_res.get('overall_win_rate', 0)}%"
+                    f"Win Rate: {calib_res.get('overall_win_rate', 0)}% | News Regime Models Retrained ({len(regime_res.get('category_breakdown', {}))} categories)"
                 )
             except Exception as e:
-                logger.warning(f"[Agent 4] Auto-calibration warning: {e}")
+                logger.warning(f"[Agent 4] Auto-calibration / News regime training warning: {e}")
 
             # 6. Save daily markdown file
             report_file = REPORTS_DIR / f"daily_report_{eval_date}.md"

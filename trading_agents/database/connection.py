@@ -43,19 +43,35 @@ def get_engine():
             )
             engine = create_engine(
                 f"sqlite:///{DATABASE_PATH}",
-                connect_args={"check_same_thread": False},
+                connect_args={"check_same_thread": False, "timeout": 30},
                 echo=False,
             )
+            _configure_sqlite_wal(engine)
     else:
         engine = create_engine(
             f"sqlite:///{DATABASE_PATH}",
-            connect_args={"check_same_thread": False},
+            connect_args={"check_same_thread": False, "timeout": 30},
             echo=False,
         )
-        logger.info(f"🗄️ [Database] Connected to SQLite database: {DATABASE_PATH}")
+        _configure_sqlite_wal(engine)
+        logger.info(f"🗄️ [Database] Connected to SQLite database with WAL mode: {DATABASE_PATH}")
 
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
     return engine
+
+
+def _configure_sqlite_wal(db_engine):
+    """Enable Write-Ahead Logging (WAL) and fast synchronization for safe concurrent multi-threading."""
+    from sqlalchemy import event
+    @event.listens_for(db_engine, "connect")
+    def _set_sqlite_pragmas(dbapi_connection, connection_record):
+        try:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL;")
+            cursor.execute("PRAGMA synchronous=NORMAL;")
+            cursor.close()
+        except Exception:
+            pass
 
 
 def _ensure_mysql_database_exists():

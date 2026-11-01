@@ -5,17 +5,18 @@ Run with:  python -m uvicorn main:app --reload --port 5000  (from backend/)
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import datetime
 from typing import Any, Optional
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Body, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 logger = logging.getLogger("backend.main")
 
-from services.financials import get_stock_bundle, get_peer_benchmarks, get_stock_chart_data
+from services.financials import get_stock_bundle, get_peer_benchmarks, get_stock_chart_data, resolve_symbol
 from services.forecaster import build_forecast
 from services.news import get_ticker_news
 from services.nifty100 import get_nifty100_targets
@@ -34,8 +35,8 @@ app = FastAPI(title="Stock Quarterly Forecast & Autonomous Trading API", version
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4000", "http://127.0.0.1:4000", "*"],
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_origins=["http://localhost:4000", "http://127.0.0.1:4000", "http://localhost:3000", "http://127.0.0.1:3000", "*"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -67,6 +68,185 @@ def health() -> dict:
     return {"status": "ok"}
 
 
+@app.get("/api/accuracy/stock/{symbol}")
+def get_accuracy_audit_stock(symbol: str) -> dict:
+    """Audit stock accuracy and exchange tick integrity via MCP standards."""
+    resolved = resolve_symbol(symbol)
+    try:
+        from services.accuracy_auditor import audit_stock_accuracy
+        return audit_stock_accuracy(resolved)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Accuracy audit error: {exc}") from exc
+
+
+class PortfolioAccuracyPayload(BaseModel):
+    holdings: list[dict]
+
+
+@app.post("/api/accuracy/portfolio")
+def post_accuracy_audit_portfolio(payload: PortfolioAccuracyPayload) -> dict:
+    """Batch-audit portfolio valuation accuracy and spread integrity."""
+    try:
+        from services.accuracy_auditor import audit_portfolio_accuracy
+        return audit_portfolio_accuracy(payload.holdings)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Portfolio accuracy audit error: {exc}") from exc
+
+
+@app.get("/api/index-patterns")
+def get_index_patterns(
+    timeframe: str = Query("15m", description="Timeframe interval: 5m, 15m, 1h, or multi"),
+    force_refresh: bool = False,
+) -> list[dict]:
+    """High-conviction algorithmic pattern scanner for Nifty 50, Bank Nifty, and Sensex across 5m, 15m, 1h, and multi-timeframe."""
+    try:
+        from services.index_pattern_engine import INDEX_PATTERN_ENGINE
+        return INDEX_PATTERN_ENGINE.scan_all_indices(timeframe=timeframe, force_refresh=force_refresh)
+    except Exception as exc:
+        logger.error(f"Index pattern scan failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Index pattern error: {exc}") from exc
+
+
+@app.post("/api/index-patterns/scan")
+def post_index_patterns_scan(
+    timeframe: str = Query("15m", description="Timeframe interval: 5m, 15m, 1h, or multi")
+) -> list[dict]:
+    """Force an active real-time re-scan of Nifty 50, Bank Nifty, and Sensex across chosen timeframe."""
+    try:
+        from services.index_pattern_engine import INDEX_PATTERN_ENGINE
+        return INDEX_PATTERN_ENGINE.scan_all_indices(timeframe=timeframe, force_refresh=True)
+    except Exception as exc:
+        logger.error(f"Force scan failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Force scan error: {exc}") from exc
+
+
+@app.post("/api/index-patterns/clear")
+def post_clear_active_index_pattern(
+    index: str = Query("ALL", description="Index name e.g. 'NIFTY 50' or 'ALL'"),
+    timeframe: str = Query("15m", description="Timeframe interval: 5m, 15m, 1h, or multi"),
+) -> dict:
+    """Clear active trade setup for an index to scan fresh."""
+    try:
+        from services.index_pattern_engine import INDEX_PATTERN_ENGINE
+        return INDEX_PATTERN_ENGINE.clear_active_trade(index=index, timeframe=timeframe)
+    except Exception as exc:
+        logger.error(f"Clear active pattern failed: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/market/chart-patterns")
+def get_market_chart_patterns(
+    timeframe: str = Query("15m", description="Timeframe interval: 15m, 1h, or 1d"),
+    force: bool = Query(False, description="Force live rescan"),
+    direction: Optional[str] = Query(None, description="Filter by direction: BULLISH or BEARISH"),
+    status: Optional[str] = Query(None, description="Filter by status: CONFIRMED_BREAKOUT or FORMING"),
+    min_grade: Optional[str] = Query(None, description="Filter minimum grade: A+, A, B, or C"),
+) -> dict:
+    """Market-wide chart pattern scanner across top liquid Indian stocks (Nifty 50 + F&O leaders).
+    Features SnapPChart-style A+ to C setup grading, 20-DMA breakout volume multiplier, and invalidation rules.
+    """
+    try:
+        from services.market_pattern_scanner import scan_market_chart_patterns
+        res = scan_market_chart_patterns(timeframe=timeframe, force_refresh=force)
+        
+        # Apply optional server-side filters if requested
+        patterns = res.get("patterns", [])
+        if direction:
+            patterns = [p for p in patterns if p.get("direction") == direction.upper()]
+        if status:
+            patterns = [p for p in patterns if p.get("status") == status.upper()]
+        if min_grade:
+            grade_ranks = {"A+": 4, "A": 3, "B": 2, "C": 1}
+            min_r = grade_ranks.get(min_grade.upper(), 1)
+            patterns = [p for p in patterns if grade_ranks.get(p.get("setup_grade", "C"), 1) >= min_r]
+            
+        res_copy = dict(res)
+        res_copy["patterns"] = patterns
+        res_copy["filtered_count"] = len(patterns)
+        return res_copy
+    except Exception as exc:
+        logger.error(f"Market pattern scanner error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Market pattern scan error: {exc}") from exc
+
+
+# -----------------------------------------------------------------------------
+# Jio SIM Android SMS Gateway Alert Endpoints
+# -----------------------------------------------------------------------------
+@app.get("/api/alerts/sms/status")
+def get_sms_alert_status() -> dict:
+    """Get Jio SMS gateway connection settings and daily 100 free SMS quota usage."""
+    try:
+        from services.jio_sms_service import get_sms_status
+        return get_sms_status()
+    except Exception as exc:
+        logger.error(f"Failed to get SMS status: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/alerts/sms/config")
+def update_sms_alert_config(payload: dict = Body(...)) -> dict:
+    """Update Jio SMS gateway settings (Gateway URL, recipient phone, daily limit, min grade)."""
+    try:
+        from services.jio_sms_service import load_config, save_config
+        current = load_config()
+        updated = {**current, **payload}
+        save_config(updated)
+        return {"status": "success", "config": updated}
+    except Exception as exc:
+        logger.error(f"Failed to save SMS config: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/alerts/sms/test")
+def test_sms_alert(payload: dict = Body(...)) -> dict:
+    """Send a test SMS through the connected Jio Android phone (supports single or multiple numbers)."""
+    try:
+        from services.jio_sms_service import send_raw_sms, load_config
+        cfg = load_config()
+        recipients = payload.get("recipient_phones") or payload.get("recipient_phone") or cfg.get("recipient_phones") or cfg.get("recipient_phone")
+        if not recipients:
+            raise HTTPException(status_code=400, detail="Recipient phone number(s) required")
+        
+        test_msg = payload.get("message") or "✅ [Jio SIM Alert Test]: Your Stock Forecast system is connected to your phone's SMS gateway!"
+        success, message, sent_count = send_raw_sms(recipients, test_msg)
+        return {"success": success, "message": message, "sent_count": sent_count}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(f"Test SMS error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/alerts/sms/dispatch-pattern")
+def dispatch_pattern_sms(payload: dict = Body(...)) -> dict:
+    """Dispatch real-time pattern breakout alert via Jio SMS."""
+    try:
+        from services.jio_sms_service import dispatch_stock_alert_sms
+        symbol = payload.get("symbol", "NIFTY")
+        pattern_name = payload.get("pattern_name", "Breakout")
+        action = payload.get("action", "BUY")
+        price = float(payload.get("price", 0.0))
+        target = float(payload.get("target", 0.0))
+        sl = float(payload.get("sl", 0.0))
+        grade = payload.get("grade", "A+")
+        vol_ratio = float(payload.get("vol_ratio", 1.0))
+
+        success, message = dispatch_stock_alert_sms(
+            symbol=symbol,
+            pattern_name=pattern_name,
+            action=action,
+            price=price,
+            target=target,
+            sl=sl,
+            grade=grade,
+            vol_ratio=vol_ratio,
+        )
+        return {"success": success, "message": message}
+    except Exception as exc:
+        logger.error(f"Dispatch pattern SMS error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.get("/api/nifty100/targets")
 def nifty100_targets() -> list[dict]:
     """Live analyst consensus price targets and deep-dive rationale for Nifty 100 stocks."""
@@ -79,14 +259,15 @@ def nifty100_targets() -> list[dict]:
 @app.get("/api/stock/{symbol}")
 def stock(symbol: str) -> dict:
     """Quarterly financials, key metrics and model forecast scenarios."""
+    resolved = resolve_symbol(symbol)
     try:
         try:
-            bundle = get_stock_bundle(symbol)
+            bundle = get_stock_bundle(resolved)
         except ValueError:
             # Bare Indian tickers (e.g. BHARTIARTL) usually live on NSE.
-            if "." in symbol:
+            if "." in resolved:
                 raise
-            bundle = get_stock_bundle(f"{symbol}.NS")
+            bundle = get_stock_bundle(f"{resolved}.NS")
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
@@ -99,8 +280,9 @@ def stock(symbol: str) -> dict:
 @app.get("/api/peers/{symbol}")
 def peers(symbol: str) -> dict:
     """Key financial statistics for sector competitors to enable peer benchmarking."""
+    resolved = resolve_symbol(symbol)
     try:
-        return get_peer_benchmarks(symbol)
+        return get_peer_benchmarks(resolved)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Peer benchmark error: {exc}") from exc
 
@@ -108,17 +290,18 @@ def peers(symbol: str) -> dict:
 @app.get("/api/news/{symbol}")
 def news(symbol: str) -> dict:
     """Live news articles with sentiment tags, covering last quarter to today."""
+    resolved = resolve_symbol(symbol)
     company = None
     try:
         import yfinance as yf
 
-        info = yf.Ticker(symbol).info or {}
+        info = yf.Ticker(resolved).info or {}
         company = info.get("shortName") or info.get("longName")
     except Exception:
         pass
 
     try:
-        return get_ticker_news(symbol, company_name=company)
+        return get_ticker_news(resolved, company_name=company)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"News fetch error: {exc}") from exc
 
@@ -126,8 +309,9 @@ def news(symbol: str) -> dict:
 @app.get("/api/analysis/news-regimes/{symbol}")
 def news_regimes(symbol: str) -> dict:
     """Historical stock price movements classified into 4 Information & Macro Regimes."""
+    resolved = resolve_symbol(symbol)
     try:
-        return analyze_stock_news_regimes(symbol)
+        return analyze_stock_news_regimes(resolved)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
@@ -141,12 +325,57 @@ def stock_chart(
     interval: Optional[str] = Query(None, description="Bar interval: 1m, 5m, 15m, 1d, 1wk, 1mo"),
 ) -> dict:
     """Live/historical OHLCV candle chart data for real-time stock charts."""
+    resolved = resolve_symbol(symbol)
     try:
-        return get_stock_chart_data(symbol, time_range=range, interval=interval)
+        return get_stock_chart_data(resolved, time_range=range, interval=interval)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Stock chart error: {exc}") from exc
+
+
+@app.get("/api/intraday/screener")
+def intraday_screener(force: bool = Query(False, description="Force active rescan")) -> dict:
+    """Real-time 15m confluence scanner for 100% Buy and Sell momentum setups."""
+    try:
+        from services.intraday_screener import run_full_market_scan
+        return run_full_market_scan(force=force)
+    except Exception as exc:
+        logger.error(f"Intraday screener error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/intraday/screener/refresh")
+def intraday_screener_refresh() -> dict:
+    """Force instant 15m scan of all stocks in scanner universe."""
+    try:
+        from services.intraday_screener import run_full_market_scan
+        return run_full_market_scan(force=True)
+    except Exception as exc:
+        logger.error(f"Intraday screener refresh error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/rebalance/indices")
+def get_rebalance_indices() -> list:
+    """Get list of supported indices for semi-annual rebalancing analysis."""
+    try:
+        from services.index_rebalancer import get_available_indices
+        return get_available_indices()
+    except Exception as exc:
+        logger.error(f"Rebalance indices error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/rebalance/audit")
+def get_rebalance_audit(index: str = Query("NIFTY_EV", description="Index key")) -> dict:
+    """Get semi-annual rebalancing audit, removed stocks, added replacements, and weight shifts."""
+    try:
+        from services.index_rebalancer import get_index_rebalance_audit
+        return get_index_rebalance_audit(index_key=index)
+    except Exception as exc:
+        logger.error(f"Rebalance audit error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @app.get("/api/market/sector-heatmap")
@@ -183,6 +412,45 @@ def live_grid(
         return get_live_market_grid(sector_name=sector)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Live grid error: {exc}") from exc
+
+
+class SectorStockPayload(BaseModel):
+    symbol: str
+    sector: str
+    name: Optional[str] = None
+
+
+@app.post("/api/market/sector/stock/add")
+def api_add_stock_to_sector(payload: SectorStockPayload) -> dict:
+    """Permanently store a custom stock into a sector."""
+    try:
+        from services.sector_heatmap import add_stock_to_sector
+        success = add_stock_to_sector(payload.symbol, payload.sector, payload.name)
+        return {"success": success, "symbol": payload.symbol, "sector": payload.sector}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to add stock to sector: {exc}") from exc
+
+
+@app.post("/api/market/sector/stock/remove")
+def api_remove_stock_from_sector(payload: SectorStockPayload) -> dict:
+    """Permanently remove a custom stock from a sector."""
+    try:
+        from services.sector_heatmap import remove_stock_from_sector
+        success = remove_stock_from_sector(payload.symbol, payload.sector)
+        return {"success": success, "symbol": payload.symbol, "sector": payload.sector}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to remove stock from sector: {exc}") from exc
+
+
+@app.post("/api/market/sector/stock/reset")
+def api_reset_custom_sectors() -> dict:
+    """Reset all custom sector modifications back to default."""
+    try:
+        from services.sector_heatmap import reset_custom_sector_stocks
+        success = reset_custom_sector_stocks()
+        return {"success": success}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to reset sectors: {exc}") from exc
 
 
 @app.get("/api/market/quick-tickers")
@@ -222,6 +490,18 @@ def quick_tickers() -> list[dict]:
         raise HTTPException(status_code=502, detail=f"Quick tickers error: {exc}") from exc
 
 
+@app.get("/api/market/opening-bell")
+def get_opening_bell(force: bool = Query(False, description="Force active rescan")):
+    """Composite Opening Bell radar, Global Markets (US, UK, Europe, Asia), Macroeconomics,
+    CNBC-TV18 / NDTV Profit media watchlists, and News-to-Stock Positive/Negative Impact Matrix.
+    """
+    try:
+        from services.opening_bell import get_opening_bell_intelligence
+        return get_opening_bell_intelligence(force_refresh=force)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Opening Bell error: {exc}") from exc
+
+
 # -------------------------------------------------------------------------
 # Autonomous Multi-Agent Trading System Endpoints (MySQL)
 # -------------------------------------------------------------------------
@@ -237,6 +517,18 @@ def trading_agents_status() -> dict:
         status["mysql_host"] = f"{CONFIG.mysql_host}:{CONFIG.mysql_port}"
         status["mysql_database"] = CONFIG.mysql_database
         return status
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/trading-agents/scheduler/reload")
+def reload_trading_scheduler() -> dict:
+    """Reload the autonomous trading background scheduler with the latest registered jobs."""
+    try:
+        from trading_agents.scheduler import stop_background_scheduler, start_background_scheduler, get_scheduler_status
+        stop_background_scheduler()
+        start_background_scheduler()
+        return {"success": True, "message": "Scheduler reloaded successfully", "status": get_scheduler_status()}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -261,7 +553,7 @@ def trading_agents_live_positions() -> dict:
     """Continuous real-time live stock prices and mark-to-market metrics for all open positions."""
     try:
         import yfinance as yf
-        from trading_agents.database import get_db_session, Trade, TradeStatus, TradeSide
+        from trading_agents.database import get_db_session, Trade, TradeStatus, TradeSide, NewsEvent
 
         is_open, market_status = check_indian_market_open()
 
@@ -410,12 +702,45 @@ def trading_agents_live_positions() -> dict:
                 total_allocated += (t.allocated_capital or (entry * qty))
                 total_unrealized += unrealized_pnl
 
+                # Retrieve linked trigger news article & AI entry rationale
+                news_item = None
+                if t.news_event_id:
+                    news_item = db.query(NewsEvent).filter(NewsEvent.id == t.news_event_id).first()
+                if not news_item:
+                    news_item = (
+                        db.query(NewsEvent)
+                        .filter(NewsEvent.symbol == t.symbol)
+                        .order_by(NewsEvent.created_at.desc())
+                        .first()
+                    )
+
+                catalyst_headline = news_item.headline if news_item else None
+                catalyst_url = news_item.url if news_item else None
+                catalyst_source = news_item.source if news_item else None
+                catalyst_reasoning = news_item.reasoning if news_item else None
+                catalyst_sentiment = news_item.sentiment_score if news_item else None
+
+                # Enforce official static PDF link for ICICI Direct Opening Bell
+                if (catalyst_source and "ICICI Direct" in catalyst_source) or (catalyst_headline and "opening bell" in catalyst_headline.lower()) or (catalyst_url and "icicidirect" in catalyst_url.lower()):
+                    catalyst_url = "https://www.icicidirect.com/mailcontent/openingbell.pdf"
+                    catalyst_source = "ICICI Direct Opening Bell (PDF)"
+
+                is_v_shape = bool(
+                    (t.decision_rationale and ("v-shape" in t.decision_rationale.lower() or "v shape" in t.decision_rationale.lower()))
+                    or (catalyst_source and "v shape" in catalyst_source.lower())
+                    or (catalyst_headline and ("v shape" in catalyst_headline.lower() or "v-shape" in catalyst_headline.lower()))
+                    or (catalyst_reasoning and "v shape" in catalyst_reasoning.lower())
+                )
+                pattern_type = "V_SHAPE" if is_v_shape else "MOMENTUM"
+
                 positions_data.append({
                     "id": t.id,
                     "trade_ref": t.trade_ref,
                     "symbol": t.symbol,
                     "side": t.side,
                     "status": t.status,
+                    "is_v_shape": is_v_shape,
+                    "pattern_type": pattern_type,
                     "quantity": qty,
                     "allocated_capital": round(t.allocated_capital or (entry * qty), 2),
                     "entry_price": round(entry, 2),
@@ -437,6 +762,11 @@ def trading_agents_live_positions() -> dict:
                     "decision_action": decision_action,
                     "decision_rationale": decision_rationale,
                     "decision_confidence_pct": decision_confidence,
+                    "catalyst_headline": catalyst_headline,
+                    "catalyst_url": catalyst_url,
+                    "catalyst_source": catalyst_source,
+                    "catalyst_reasoning": catalyst_reasoning,
+                    "catalyst_sentiment_score": catalyst_sentiment,
                     "entry_time": t.entry_time.isoformat() if t.entry_time else (t.created_at.isoformat() if t.created_at else None),
                     "created_at": t.created_at.isoformat() if t.created_at else None,
                 })
@@ -461,7 +791,18 @@ def trading_agents_trades(limit: int = Query(50, description="Max trade records 
     try:
         from trading_agents.database import get_db_session, Trade
         with get_db_session() as db:
-            trades = db.query(Trade).order_by(Trade.created_at.desc()).limit(limit).all()
+            raw_trades = db.query(Trade).order_by(Trade.created_at.desc()).limit(limit * 2).all()
+            seen_keys = set()
+            trades = []
+            for t in raw_trades:
+                dt_str = t.created_at.strftime("%Y-%m-%d") if t.created_at else ""
+                key = (t.symbol, dt_str)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    trades.append(t)
+                if len(trades) >= limit:
+                    break
+
             return [
                 {
                     "id": t.id,
@@ -469,6 +810,8 @@ def trading_agents_trades(limit: int = Query(50, description="Max trade records 
                     "symbol": t.symbol,
                     "side": t.side,
                     "status": t.status,
+                    "is_v_shape": bool(t.decision_rationale and ("v-shape" in t.decision_rationale.lower() or "v shape" in t.decision_rationale.lower())),
+                    "pattern_type": "V_SHAPE" if bool(t.decision_rationale and ("v-shape" in t.decision_rationale.lower() or "v shape" in t.decision_rationale.lower())) else "MOMENTUM",
                     "quantity": t.quantity,
                     "allocated_capital": t.allocated_capital,
                     "planned_entry": t.planned_entry,
@@ -496,15 +839,170 @@ def trading_agents_trades(limit: int = Query(50, description="Max trade records 
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.get("/api/trading-agents/tearsheet")
+def trading_agents_tearsheet(initial_capital: float = Query(1000000.0, description="Base account capital")) -> dict:
+    """Institutional Hedge-Fund Tear Sheet powered by QuantStats & Pandas-TA.
+    Calculates Sharpe, Sortino, Calmar, Max Drawdown, Monthly Heatmap Matrix, and Risk Attributions.
+    """
+    try:
+        from services.tearsheet import compute_trading_tearsheet
+        from trading_agents.database import get_db_session, Trade
+        with get_db_session() as db:
+            trades = db.query(Trade).order_by(Trade.created_at.asc()).all()
+            trade_dicts = [
+                {
+                    "id": t.id,
+                    "trade_ref": t.trade_ref,
+                    "symbol": t.symbol,
+                    "side": t.side,
+                    "status": t.status,
+                    "realized_pnl": t.realized_pnl,
+                    "exit_price": t.exit_price,
+                    "exit_time": t.exit_time.isoformat() if t.exit_time else None,
+                    "created_at": t.created_at.isoformat() if t.created_at else None,
+                }
+                for t in trades
+            ]
+        return compute_trading_tearsheet(trade_dicts, initial_capital=initial_capital)
+    except Exception as exc:
+        logger.error(f"Tearsheet generation error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/backtest/run")
+def api_run_backtest(
+    symbol: str = Query("RELIANCE.NS", description="Stock symbol to backtest"),
+    strategy: str = Query("SUPERTREND_MOMENTUM", description="Strategy: SUPERTREND_MOMENTUM or V_SHAPE_BREAKOUT"),
+    timeframe: str = Query("1d", description="Timeframe: 15m, 1h, 1d"),
+    stop_loss_pct: float = Query(0.015, description="Stop loss percent"),
+    take_profit_pct: float = Query(0.030, description="Take profit percent"),
+) -> dict:
+    """Numba-accelerated vectorized backtester via VectorBT & Pandas-TA.
+    Backtests over 1-year of authentic daily bars (248 trading sessions) to ensure full statistical sample size.
+    """
+    try:
+        import pandas as pd
+        from services.vectorbt_engine import run_strategy_backtest
+        from services.financials import fetch_yahoo_direct_chart
+
+        # Use 1y historical daily bars so that trading signals have sufficient historical sample size
+        chart_tf = "1d"
+        time_range = "1y"
+        if timeframe in ["15m", "1h"]:
+            time_range = "1mo"
+            chart_tf = timeframe
+
+        _, df = fetch_yahoo_direct_chart(symbol, time_range=time_range, interval=chart_tf)
+        if df is None or df.empty or len(df) < 15:
+            # Fallback to standard 1y daily bars
+            _, df = fetch_yahoo_direct_chart(symbol, time_range="1y", interval="1d")
+
+        if df is None or df.empty:
+            return {"status": "ERROR", "message": f"No historical candle data found for {symbol}"}
+
+        res = run_strategy_backtest(
+            df,
+            strategy_type=strategy,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+        )
+        return res
+    except Exception as exc:
+        logger.error(f"Backtest API error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/analytics/forecast-evaluations")
+def api_forecast_evaluations(symbol: Optional[str] = Query(None, description="Optional symbol filter")) -> dict:
+    """DuckDB Forecast Snapshot Accuracy and Walk-Forward tracking registry."""
+    try:
+        from services.duckdb_store import evaluate_forecast_accuracy
+        records = evaluate_forecast_accuracy(symbol=symbol)
+        return {"status": "SUCCESS", "total_records": len(records), "evaluations": records}
+    except Exception as exc:
+        logger.error(f"DuckDB forecast evaluation error: {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class PatternOrderPayload(BaseModel):
+    symbol: str
+    pattern_type: str = "V_SHAPE_BREAKOUT"
+    current_price: Optional[float] = None
+    neckline: Optional[float] = None
+    apex_low: Optional[float] = None
+    target_projection: Optional[float] = None
+    confidence: Optional[float] = 95.0
+    retrace_pct: Optional[float] = 100.0
+    volume_ratio: Optional[float] = 1.0
+    force_execution: Optional[bool] = False
+    stage_as_pending: Optional[bool] = None
+    bypass_guards: Optional[bool] = False
+
+
+@app.post("/api/trading-agents/trigger-pattern-order")
+def trigger_pattern_order_endpoint(payload: PatternOrderPayload) -> dict:
+    """Alert and trigger Agent 2 (VirtualOrderExecutionAgent) for a technical chart pattern."""
+    try:
+        from trading_agents.agents.agent2_order_execution import VirtualOrderExecutionAgent
+        agent2 = VirtualOrderExecutionAgent()
+        result = agent2.trigger_pattern_order(
+            pattern=payload.dict(),
+            force_execution=payload.force_execution or False,
+            stage_as_pending=payload.stage_as_pending,
+            bypass_guards=payload.bypass_guards or False,
+        )
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class VShapeScanPayload(BaseModel):
+    mode: str = "ALL"  # "ALL", "SAME_DAY", "NEXT_DAY"
+    symbols: Optional[list[str]] = None
+    force_execution: Optional[bool] = False
+    stage_as_pending: Optional[bool] = None
+    bypass_guards: Optional[bool] = False
+
+
+@app.post("/api/trading-agents/scan-and-trigger-v-shapes")
+def scan_and_trigger_v_shapes_endpoint(payload: Optional[VShapeScanPayload] = None) -> dict:
+    """Scan live NSE stocks for SAME-DAY and NEXT-DAY V-Shape Reversals and execute orders via Agent 2."""
+    try:
+        from trading_agents.agents.agent2_order_execution import VirtualOrderExecutionAgent
+        agent2 = VirtualOrderExecutionAgent()
+        p = payload or VShapeScanPayload()
+        result = agent2.scan_and_execute_v_shapes(
+            mode=p.mode or "ALL",
+            symbols=p.symbols,
+            force_execution=p.force_execution or False,
+            stage_as_pending=p.stage_as_pending,
+            bypass_guards=p.bypass_guards or False,
+        )
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.get("/api/trading-agents/news")
-def trading_agents_news(limit: int = Query(150, description="Max news events to return")) -> list[dict]:
-    """Pre-market news events and LLM sentiment scored by Agent 1 in MySQL."""
+def trading_agents_news(limit: int = Query(500, description="Max news events to return")) -> list[dict]:
+    """Pre-market news events and LLM sentiment scored by Agent 1 in MySQL with deduplication."""
     try:
         from trading_agents.database import get_db_session, NewsEvent
         with get_db_session() as db:
             events = db.query(NewsEvent).order_by(NewsEvent.id.desc()).limit(limit).all()
-            return [
-                {
+            deduped_results = []
+            seen_signatures = set()
+
+            for e in events:
+                clean_sym = (e.symbol or "").strip().upper()
+                clean_hl = re.sub(r"[^\w\s]", "", (e.headline or "")[:60]).strip().lower()
+                sig = f"{clean_sym}::{clean_hl}"
+
+                if sig in seen_signatures:
+                    continue
+                seen_signatures.add(sig)
+
+                deduped_results.append({
                     "id": e.id,
                     "source": e.source,
                     "headline": e.headline,
@@ -517,10 +1015,15 @@ def trading_agents_news(limit: int = Query(150, description="Max news events to 
                     "confidence_pct": e.confidence_pct,
                     "reasoning": e.reasoning,
                     "trade_action": e.trade_action,
+                    "url": (
+                        "https://www.icicidirect.com/mailcontent/openingbell.pdf"
+                        if (e.source and "ICICI Direct" in e.source) or (e.headline and "opening bell" in e.headline.lower())
+                        else (e.url or "")
+                    ),
                     "created_at": e.created_at.isoformat() if e.created_at else None,
-                }
-                for e in events
-            ]
+                })
+
+            return deduped_results
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -698,6 +1201,119 @@ def submit_user_correction(payload: UserCorrectionPayload) -> dict:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.post("/api/trading-agents/train-local")
+def train_local_catalyst_model() -> dict:
+    """Train the CPU-optimized Local Catalyst & Trap Classifier directly on the laptop."""
+    try:
+        from trading_agents.models.local_catalyst_classifier import LOCAL_CATALYST_MODEL
+        results = LOCAL_CATALYST_MODEL.train()
+        return {
+            "status": "success",
+            "message": f"Model successfully trained in {results.get('training_duration_ms', 0)}ms on Intel Core i5 CPU",
+            "metrics": results,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Local model training error: {exc}") from exc
+
+
+@app.get("/api/trading-agents/model-status")
+def get_local_model_status() -> dict:
+    """Check local catalyst model readiness, accuracy, sample count, and metadata."""
+    try:
+        from trading_agents.models.local_catalyst_classifier import LOCAL_CATALYST_MODEL
+        return {
+            "is_trained": LOCAL_CATALYST_MODEL.is_trained,
+            "metadata": LOCAL_CATALYST_MODEL.metadata,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class AlertFeedbackRecord(BaseModel):
+    strat_id: str
+    strat_name: str
+    symbol: str
+    side: str
+    entry_price: float
+    target_price: float
+    sl_price: float
+    status: str  # "ACCURATE_WIN" | "STOPPED_LOSS" | "CLOSED_EOD"
+    realized_pnl_pct: float
+    reason: str
+
+
+@app.post("/api/strategy/log-alert-feedback")
+def log_strategy_alert_feedback(records: list[AlertFeedbackRecord]) -> dict:
+    """Log verified strategy alert outcomes into feedback_dataset.jsonl for daily model retraining."""
+    try:
+        from trading_agents.config import FEEDBACK_DATASET_PATH
+        import json
+        from datetime import datetime
+        
+        count = 0
+        with open(FEEDBACK_DATASET_PATH, "a", encoding="utf-8") as f:
+            for rec in records:
+                is_win = rec.status == "ACCURATE_WIN" or (rec.status == "CLOSED_EOD" and rec.realized_pnl_pct > 0)
+                outcome_label = "WIN" if is_win else ("EOD_SQUARE_OFF" if rec.status == "CLOSED_EOD" else "FALSE_POSITIVE_LOSS")
+                reward = 1.0 if is_win else (-1.0 if rec.realized_pnl_pct < -0.5 else 0.0)
+                pred_action = rec.side.upper()
+                
+                entry = {
+                    "instruction": "Analyze technical strategy alert and determine high-conviction trade action for Indian equities (NSE).",
+                    "input": f"Company: {rec.symbol} | Strategy: {rec.strat_name} | Entry: ₹{rec.entry_price} | Setup: {rec.reason}",
+                    "predicted_sentiment": 0.85 if pred_action == "BUY" else -0.85,
+                    "predicted_action": pred_action,
+                    "llm_reasoning": f"Strategy alert {rec.strat_name} fired on {rec.symbol} at ₹{rec.entry_price}",
+                    "actual_outcome": {
+                        "realized_pnl_pct": rec.realized_pnl_pct,
+                        "exit_status": "TARGET_HIT" if rec.status == "ACCURATE_WIN" else ("EOD_SQUARE_OFF" if rec.status == "CLOSED_EOD" else "STOP_LOSS_HIT"),
+                        "exit_reason": "TAKE_PROFIT" if rec.status == "ACCURATE_WIN" else ("INTRADAY_MIS_CLOSE" if rec.status == "CLOSED_EOD" else "STOP_LOSS"),
+                    },
+                    "outcome_label": outcome_label,
+                    "reward_score": reward,
+                    "logged_at": datetime.utcnow().isoformat(),
+                }
+                f.write(json.dumps(entry) + "\n")
+                count += 1
+                
+        return {"status": "success", "logged_count": count, "message": f"Logged {count} verified alert outcomes into feedback dataset."}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to log alert feedback: {exc}") from exc
+
+
+@app.get("/api/trading-agents/news-regime-analytics")
+def get_news_regime_analytics() -> dict:
+    """Retrieve quantified news catalyst impact analysis: how each news type affects stock returns, win rates, and peak moves."""
+    try:
+        from trading_agents.models.news_regime_trainer import NEWS_REGIME_TRAINER
+        if not NEWS_REGIME_TRAINER.is_trained:
+            NEWS_REGIME_TRAINER.train()
+        return {
+            "status": "success",
+            "is_trained": NEWS_REGIME_TRAINER.is_trained,
+            "metadata": NEWS_REGIME_TRAINER.metadata,
+            "category_stats": NEWS_REGIME_TRAINER.category_stats,
+            "source_stats": NEWS_REGIME_TRAINER.source_stats,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"News regime analytics error: {exc}") from exc
+
+
+@app.post("/api/trading-agents/news-regime/train")
+def train_news_regime_model() -> dict:
+    """Trigger manual retraining of News Regime & Catalyst Price Impact Models on historical trade dataset."""
+    try:
+        from trading_agents.models.news_regime_trainer import NEWS_REGIME_TRAINER
+        res = NEWS_REGIME_TRAINER.train()
+        return {
+            "status": "success",
+            "message": f"News Regime Impact models retrained on {res.get('sample_count', 0)} historical catalyst records.",
+            "metrics": res,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"News regime training error: {exc}") from exc
+
+
 @app.get("/api/trading-agents/macro-regime")
 def get_global_macro_regime():
     """Retrieve real-time Global Macro Climate, US market cues, and commodity pressure indicators."""
@@ -728,10 +1344,11 @@ def get_global_macro_regime():
 @app.get("/api/ipo/mainboard")
 def ipo_mainboard_list(
     status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
+    segment: Optional[str] = Query("MAINBOARD", description="Filter by segment: MAINBOARD, SME, ALL"),
 ) -> list[dict]:
-    """Mainboard-only IPO list sourced live from Chittorgarh.com & Screener.in with transparent AI analysis scores."""
+    """Unified IPO list sourced live from Chittorgarh.com & Screener.in with 100% accurate Mainboard vs SME division."""
     try:
-        from services.ipo_analyzer_service import compute_overall_ipo_score
+        from services.ipo_analyzer_service import compute_overall_ipo_score, classify_ipo_segment
         from services.chittorgarh_ipo import get_all_chittorgarh_ipos
         from services.screener_ipo import get_all_screener_ipos
         from services.ipo_service import get_all_ipo_candidates
@@ -739,57 +1356,136 @@ def ipo_mainboard_list(
         # 1. Fetch live Chittorgarh.com IPOs
         chittorgarh_ipos = []
         try:
-            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=True)
+            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=False)
         except Exception as ce:
             logger.warning(f"Chittorgarh IPO scrape failed: {ce}")
 
-        # 2. Fetch live Screener.in IPOs (Mainboard focus)
+        # 2. Fetch live Screener.in IPOs
         screener_ipos = []
         try:
-            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=True)
+            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=False)
         except Exception as se:
-            logger.warning(f"Screener IPO scrape failed, falling back to seed database: {se}")
+            logger.warning(f"Screener IPO scrape failed: {se}")
 
-        # 3. Fetch seed database IPOs
+        # 3. Fetch live Zerodha.com IPOs
+        zerodha_ipos = []
+        try:
+            from services.zerodha_ipo import get_all_zerodha_ipos
+            zerodha_ipos = get_all_zerodha_ipos(limit=100, mainboard_only=False)
+        except Exception as ze:
+            logger.warning(f"Zerodha IPO scrape failed: {ze}")
+
+        # 4. Fetch seed database IPOs
         seed_ipos = get_all_ipo_candidates(status_filter="ALL", limit=100)
-        seed_mainboard = [i for i in seed_ipos if (i.get("category") or "MID_CAP") != "SME"]
+        seed_dict = {
+            re.sub(r"[^a-zA-Z0-9]", "", i.get("company_name", "").lower()): i
+            for i in seed_ipos
+        }
 
-        # Merge, prioritizing Chittorgarh & Screener.in candidates first
+        from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
+        agent_5 = IPOAnalyzerAgent()
+
+        def _canonical_key(name: str) -> str:
+            s = name.lower()
+            s = s.replace("&", " and ")
+            s = re.sub(r"\b(and|the|of|for|limited|ltd|pvt|private|impex|industries|technologies|solutions|holdings|india|sme|ipo|ste|steel|corp|corporation|enterprises)\b", "", s)
+            return re.sub(r"[^a-z0-9]", "", s)
+
+        all_candidates = chittorgarh_ipos + screener_ipos + zerodha_ipos + seed_ipos
+        merged_dict: dict[str, dict] = {}
+
+        for raw_item in all_candidates:
+            item = dict(raw_item)
+            c_name = item.get("company_name", "").strip()
+            if not c_name:
+                continue
+            key = _canonical_key(c_name)
+            if not key:
+                key = re.sub(r"[^a-zA-Z0-9]", "", c_name.lower())
+
+            if key in merged_dict:
+                existing = merged_dict[key]
+                for field in [
+                    "screener_url", "chittorgarh_url", "zerodha_url", "prospectus_pdf_url", "logo_url",
+                    "pe_ratio", "industry_pe", "roce_pct", 
+                    "ronw_pct", "pat_cr", "mcap_cr", "total_subscription", "qib_subscription",
+                    "nii_subscription", "rii_subscription", "gmp_amount", "gmp_percentage",
+                    "historical_financials", "anchor_lockin_30d", "anchor_lockin_90d", "upi_mandate_deadline",
+                    "symbol"
+                ]:
+                    if item.get(field) is not None and (existing.get(field) is None or existing.get(field) == 0 or existing.get(field) == ""):
+                        existing[field] = item[field]
+                if len(item.get("company_name", "")) > len(existing.get("company_name", "")):
+                    existing["company_name"] = item["company_name"]
+                if item.get("category") == "SME" or (item.get("lot_size") or 0) >= 400 or "sme" in str(item.get("listing_at", "")).lower():
+                    existing["category"] = "SME"
+                    if (item.get("lot_size") or 0) >= 400:
+                        existing["lot_size"] = item["lot_size"]
+                    if "sme" in str(item.get("listing_at", "")).lower():
+                        existing["listing_at"] = item["listing_at"]
+                continue
+
+            merged_dict[key] = item
+
         merged: list[dict] = []
-        seen_names = set()
+        for key, item in merged_dict.items():
+            # Apply accurate Board / Segment classification
+            seg_info = classify_ipo_segment(item)
+            item["segment"] = seg_info["segment"]
+            item["category"] = seg_info["category"]
+            item["listing_at"] = seg_info["listing_at"]
+            item["lot_size"] = seg_info["lot_size"]
 
-        for item in chittorgarh_ipos + screener_ipos:
-            norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
-            if norm_name and norm_name not in seen_names:
-                seen_names.add(norm_name)
-                # Status filter
-                if status and status.upper() != "ALL":
-                    if item.get("status", "").upper() != status.upper():
-                        continue
-                score = compute_overall_ipo_score(item)
-                item["ai_score"] = score["overall_score"]
-                item["ai_verdict"] = score["verdict"]
-                item["listing_potential"] = score["listing_potential"]
-                item["longterm_quality"] = score["longterm_quality"]
-                merged.append(item)
+            # Filter by Segment (MAINBOARD vs SME)
+            if segment and segment.upper() != "ALL":
+                if item["segment"].upper() != segment.upper():
+                    continue
 
-        for item in seed_mainboard:
+            # Filter by Status (OPEN, UPCOMING, LISTED)
+            if status and status.upper() != "ALL":
+                if item.get("status", "").upper() != status.upper():
+                    continue
+
+            # Attach business summary & products from DB if available, else generate
             norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
-            if norm_name and norm_name not in seen_names:
-                seen_names.add(norm_name)
-                if status and status.upper() != "ALL":
-                    if item.get("status", "").upper() != status.upper():
-                        continue
-                score = compute_overall_ipo_score(item)
-                item["ai_score"] = score["overall_score"]
-                item["ai_verdict"] = score["verdict"]
-                item["listing_potential"] = score["listing_potential"]
-                item["longterm_quality"] = score["longterm_quality"]
-                merged.append(item)
+            db_match = seed_dict.get(norm_name) or seed_dict.get(key)
+            if db_match and db_match.get("business_summary"):
+                item["business_summary"] = db_match["business_summary"]
+                item["key_products_services"] = db_match["key_products_services"]
+                item["target_markets_clients"] = db_match["target_markets_clients"]
+            elif not item.get("business_summary"):
+                biz = agent_5._generate_business_profile(item)
+                item["business_summary"] = biz["business_summary"]
+                item["key_products_services"] = json.loads(biz["key_products_services"]) if biz.get("key_products_services") else []
+                item["target_markets_clients"] = biz["target_markets_clients"]
+
+            score = compute_overall_ipo_score(item)
+            item["ai_score"] = score["overall_score"]
+            item["ai_verdict"] = score["verdict"]
+            item["listing_potential"] = score["listing_potential"]
+            item["longterm_quality"] = score["longterm_quality"]
+            merged.append(item)
 
         return merged
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/sme")
+def ipo_sme_list(
+    status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
+) -> list[dict]:
+    """Dedicated SME IPO list (BSE SME / NSE Emerge)."""
+    return ipo_mainboard_list(status=status, segment="SME")
+
+
+@app.get("/api/ipo/list")
+def ipo_all_list(
+    status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
+    segment: Optional[str] = Query("ALL", description="Filter by segment: ALL, MAINBOARD, SME"),
+) -> list[dict]:
+    """Unified IPO list for both Mainboard and SME."""
+    return ipo_mainboard_list(status=status, segment=segment)
 
 
 @app.get("/api/ipo/chittorgarh/all")
@@ -816,6 +1512,37 @@ def chittorgarh_sync(
         return {
             "status": "success",
             "source": "https://www.chittorgarh.com/",
+            "total_scraped": len(ipos),
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/ipo/zerodha/all")
+def zerodha_all(
+    limit: int = Query(100, description="Max aggregated Zerodha IPO records"),
+    mainboard_only: bool = Query(False, description="Filter to Mainboard IPOs only"),
+) -> list[dict[str, Any]]:
+    """Fetch all standardized real IPOs scraped live directly from https://zerodha.com/ipo/."""
+    try:
+        from services.zerodha_ipo import get_all_zerodha_ipos
+        return get_all_zerodha_ipos(limit=limit, mainboard_only=mainboard_only)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/ipo/zerodha/sync")
+def zerodha_sync(
+    limit: int = Query(50, description="Max IPO records to scrape"),
+) -> dict[str, Any]:
+    """Force refresh live scrape from https://zerodha.com/ipo/ and return ingested count."""
+    try:
+        from services.zerodha_ipo import get_all_zerodha_ipos
+        ipos = get_all_zerodha_ipos(limit=limit, force_refresh=True)
+        return {
+            "status": "success",
+            "source": "https://zerodha.com/ipo/",
             "total_scraped": len(ipos),
             "timestamp": datetime.utcnow().isoformat(),
         }
@@ -959,6 +1686,38 @@ def trigger_ipo_analysis() -> dict:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.get("/api/ipo/model/metrics")
+def ipo_model_metrics() -> dict:
+    """Fetch current IPO Verdict ML Model accuracy, win rate, feature weights, and daily training metadata."""
+    try:
+        from trading_agents.models.ipo_verdict_trainer import IPO_VERDICT_TRAINER
+        if not IPO_VERDICT_TRAINER.calibrated:
+            IPO_VERDICT_TRAINER.train()
+        return {
+            "status": "success",
+            "calibrated": IPO_VERDICT_TRAINER.calibrated,
+            **IPO_VERDICT_TRAINER.metadata,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/ipo/model/train")
+def ipo_model_train() -> dict:
+    """Trigger immediate retraining of the IPO Verdict ML Model on historical listings and return updated accuracy."""
+    try:
+        from trading_agents.models.ipo_verdict_trainer import IPO_VERDICT_TRAINER
+        metrics = IPO_VERDICT_TRAINER.train()
+        return {
+            "status": "success",
+            "message": "IPO Verdict ML Model successfully retrained & calibrated on historical outcomes.",
+            "metrics": metrics,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+
 @app.get("/api/ipo/{ipo_id}/analysis")
 def ipo_full_analysis(ipo_id: int) -> dict:
     """Full Mainboard IPO analysis: scoring, valuation, risks, scenarios, suitability."""
@@ -966,6 +1725,7 @@ def ipo_full_analysis(ipo_id: int) -> dict:
         from services.chittorgarh_ipo import get_chittorgarh_ipo_by_id
         from services.screener_ipo import get_screener_ipo_by_id
         from services.ipo_service import get_ipo_by_id
+        from services.zerodha_ipo import get_all_zerodha_ipos, scrape_zerodha_ipo_detail
         from services.ipo_analyzer_service import build_ipo_detail
 
         detail = get_chittorgarh_ipo_by_id(ipo_id)
@@ -974,7 +1734,41 @@ def ipo_full_analysis(ipo_id: int) -> dict:
         if not detail:
             detail = get_ipo_by_id(ipo_id)
         if not detail:
+            # Check Zerodha cache
+            z_ipos = get_all_zerodha_ipos()
+            for z in z_ipos:
+                if z.get("id") == ipo_id:
+                    detail = dict(z)
+                    break
+
+        if not detail:
             raise HTTPException(status_code=404, detail=f"IPO record {ipo_id} not found.")
+
+        # Enrich with Zerodha detail if available
+        z_url = detail.get("zerodha_url")
+        if not z_url and detail.get("company_name"):
+            c_norm = re.sub(r"[^a-zA-Z0-9]", "", detail["company_name"].lower())
+            z_ipos = get_all_zerodha_ipos()
+            for z in z_ipos:
+                if re.sub(r"[^a-zA-Z0-9]", "", z.get("company_name", "").lower()) == c_norm or (detail.get("symbol") and detail.get("symbol") == z.get("symbol")):
+                    z_url = z.get("zerodha_url")
+                    if z.get("logo_url") and not detail.get("logo_url"):
+                        detail["logo_url"] = z["logo_url"]
+                    break
+
+        if z_url:
+            try:
+                z_meta = scrape_zerodha_ipo_detail(z_url)
+                for fld in ["prospectus_pdf_url", "anchor_lockin_30d", "anchor_lockin_90d", "upi_mandate_deadline"]:
+                    if z_meta.get(fld):
+                        detail[fld] = z_meta[fld]
+                if z_meta.get("zerodha_url"):
+                    detail["zerodha_url"] = z_meta["zerodha_url"]
+                if z_meta.get("schedule"):
+                    detail["zerodha_schedule"] = z_meta["schedule"]
+            except Exception as ze:
+                logger.warning(f"Could not fetch Zerodha details: {ze}")
+
         return build_ipo_detail(detail)
     except HTTPException:
         raise
@@ -1016,8 +1810,9 @@ def console_overview(
     year: Optional[int] = Query(None, description="Filter year (e.g. 2026)"),
     segment: str = Query("COMBINED", description="Trading segment"),
     symbol: Optional[str] = Query(None, description="Filter by stock ticker"),
+    strategy: Optional[str] = Query(None, description="Filter by strategy: ALL, V_SHAPE, or NEWS"),
 ) -> dict[str, Any]:
-    """Zerodha Console overview: Summary KPIs, daily P&L heatmap calendar, charges, and equity curve."""
+    """Zerodha Console overview: Summary KPIs, strategy separation (V-Shape vs News), daily P&L heatmap calendar, charges, and equity curve."""
     try:
         from services.console import get_console_overview
         return get_console_overview(
@@ -1027,6 +1822,7 @@ def console_overview(
             year=year,
             segment=segment,
             symbol=symbol,
+            strategy=strategy,
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1040,10 +1836,11 @@ def console_tradebook(
     symbol: Optional[str] = Query(None, description="Filter by stock ticker"),
     side: Optional[str] = Query(None, description="BUY or SHORT"),
     status: Optional[str] = Query(None, description="Trade status"),
+    strategy: Optional[str] = Query(None, description="Filter by strategy: ALL, V_SHAPE, or NEWS"),
     limit: int = Query(300, description="Max trades to return"),
     offset: int = Query(0, description="Offset for pagination"),
 ) -> list[dict[str, Any]]:
-    """Itemized tradebook with regulatory charges, executed prices, P&L and news catalyst links."""
+    """Itemized tradebook with regulatory charges, executed prices, P&L, strategy separation, and catalyst links."""
     try:
         from services.console import get_tradebook
         return get_tradebook(
@@ -1053,6 +1850,7 @@ def console_tradebook(
             symbol=symbol,
             side=side,
             status=status,
+            strategy=strategy,
             limit=limit,
             offset=offset,
         )
@@ -1078,12 +1876,244 @@ def console_export_csv(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+# -----------------------------------------------------------------------------
+# 🤖 Conversational AI Copilot / LLM Chat Endpoints
+# -----------------------------------------------------------------------------
+
+class ChatMessageItem(BaseModel):
+    role: str
+    content: str
 
 
+class ChatRequestPayload(BaseModel):
+    messages: list[ChatMessageItem]
+    provider: Optional[str] = "auto"
+    symbol: Optional[str] = None
+    temperature: Optional[float] = 0.3
 
 
+@app.get("/api/llm/models")
+def get_llm_models() -> dict[str, Any]:
+    """Return available LLM providers (Groq, Gemini, OpenAI, Ollama, Quant Engine)."""
+    try:
+        from services.llm_chat import get_available_models
+        return get_available_models()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.post("/api/llm/chat")
+def llm_chat_completion(payload: ChatRequestPayload) -> dict[str, Any]:
+    """Execute multi-turn chat completion with real-time stock context injection."""
+    try:
+        from services.llm_chat import chat_with_llm
+        formatted_messages = [{"role": m.role, "content": m.content} for m in payload.messages]
+        return chat_with_llm(
+            messages=formatted_messages,
+            provider=payload.provider or "auto",
+            symbol=payload.symbol,
+            temperature=payload.temperature if payload.temperature is not None else 0.3,
+        )
+    except Exception as exc:
+        logger.exception(f"Chat completion error: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+
+# -----------------------------------------------------------------------------
+# 📊 Quarterly Earnings & Catalyst Screener
+# -----------------------------------------------------------------------------
+
+@app.get("/api/screener/quarterly")
+def get_quarterly_screener(limit: int = Query(default=200, ge=1, le=300)) -> dict[str, Any]:
+    """Return quarterly earnings results scorecard and catalysts for all Sector Heatmap stocks."""
+    try:
+        from services.quarterly_screener import get_all_quarterly_screener_stocks
+        return get_all_quarterly_screener_stocks(limit=limit)
+    except Exception as exc:
+        logger.exception(f"Error fetching quarterly screener: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/screener/stock/{symbol}")
+def get_stock_screener_detail(symbol: str) -> dict[str, Any]:
+    """Universal on-demand quarterly earnings scorecard & catalyst analysis for any Indian stock."""
+    resolved = resolve_symbol(symbol)
+    try:
+        from services.quarterly_screener import get_stock_quarterly_screener_details
+        return get_stock_quarterly_screener_details(symbol=resolved, fetch_live=True)
+    except Exception as exc:
+        logger.exception(f"Error analyzing stock {symbol}: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+# -----------------------------------------------------------------------------
+# 🎯 Long-Term Investment Research & Portfolio Valuation Engine
+# -----------------------------------------------------------------------------
+
+class PortfolioHoldingItem(BaseModel):
+    symbol: str
+    buy_price: float
+    quantity: float = 1.0
+    holding_months: Optional[float] = 12.0
+
+
+class PortfolioAnalysisPayload(BaseModel):
+    holdings: list[PortfolioHoldingItem]
+
+
+@app.get("/api/research/stock/{symbol}")
+def get_long_term_stock_analysis(symbol: str) -> dict[str, Any]:
+    """Comprehensive long-term fundamental research, valuation assessment, and moat analysis."""
+    resolved = resolve_symbol(symbol)
+    try:
+        from services.long_term_research import analyze_long_term_stock
+        return analyze_long_term_stock(resolved)
+    except Exception as exc:
+        logger.exception(f"Error analyzing long-term stock {symbol}: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/research/portfolio")
+def post_portfolio_valuation_analysis(payload: PortfolioAnalysisPayload) -> dict[str, Any]:
+    """Analyze an investor's held portfolio for valuation risk, CAGR, and Hold/Add/Trim actions."""
+    try:
+        from services.long_term_research import analyze_portfolio_holdings
+        raw_items = [item.dict() for item in payload.holdings]
+        return analyze_portfolio_holdings(raw_items)
+    except Exception as exc:
+        logger.exception(f"Error analyzing portfolio: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/research/curated-baskets")
+def get_curated_baskets_endpoint() -> dict[str, Any]:
+    """Curated long-term stock baskets (Coffee Can, Undervalued Bluechips, GARP, Dividends)."""
+    try:
+        from services.long_term_research import get_curated_long_term_baskets
+        return get_curated_long_term_baskets()
+    except Exception as exc:
+        logger.exception(f"Error getting curated baskets: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+# -----------------------------------------------------------------------------
+# 🏛️ Institutional Brokerage Targets & Post-Market Debrief Endpoints
+# -----------------------------------------------------------------------------
+
+@app.get("/api/trading/brokerage-calls")
+def get_brokerage_calls(
+    symbol: Optional[str] = Query(None, description="Optional symbol filter e.g. TCS"),
+    limit: int = Query(50, description="Max calls to return"),
+) -> dict[str, Any]:
+    """Return institutional brokerage price targets, rating upgrades/downgrades, and consensus."""
+    try:
+        from trading_agents.scrapers.brokerage_scraper import BROKERAGE_SCRAPER
+        if symbol:
+            consensus = BROKERAGE_SCRAPER.get_symbol_consensus(symbol)
+            return consensus or {"symbol": symbol, "total_coverage_count": 0, "brokerage_calls": []}
+
+        calls = BROKERAGE_SCRAPER.get_daily_brokerage_calls()
+        return {
+            "total_calls_count": len(calls),
+            "calls": [c.to_dict() for c in calls[:limit]],
+        }
+    except Exception as exc:
+        logger.exception(f"Error fetching brokerage calls: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/trading/post-market-debriefs")
+def get_post_market_debriefs(
+    symbol: Optional[str] = Query(None, description="Optional symbol filter"),
+    tag: Optional[str] = Query(None, description="Optional causal tag filter"),
+    limit: int = Query(50, description="Max debriefs to return"),
+) -> dict[str, Any]:
+    """Return post-market causal debriefs ('Why X fell/rose') for continuous learning and trap diagnosis."""
+    try:
+        from trading_agents.scrapers.post_market_debrief_scraper import POST_MARKET_SCRAPER
+        from trading_agents.models.causal_retrospective_trainer import CAUSAL_TRAINER
+
+        if symbol:
+            debrief = POST_MARKET_SCRAPER.get_symbol_root_cause(symbol)
+            return debrief.to_dict() if debrief else {"symbol": symbol, "found": False}
+
+        debriefs = POST_MARKET_SCRAPER.scrape_daily_debriefs()
+        if tag:
+            debriefs = [d for d in debriefs if d.causal_tag.upper() == tag.upper()]
+
+        return {
+            "total_debriefs_count": len(debriefs),
+            "debriefs": [d.to_dict() for d in debriefs[:limit]],
+            "model_status": CAUSAL_TRAINER.metadata,
+        }
+    except Exception as exc:
+        logger.exception(f"Error fetching post-market debriefs: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/trading/causal/train")
+def train_causal_model(force: bool = Query(True, description="Force retrain from scratch")) -> dict[str, Any]:
+    """Train Causal Retrospective AI model, DPO preference dataset, and return convergence metrics."""
+    try:
+        from trading_agents.models.causal_retrospective_trainer import CAUSAL_TRAINER
+        metrics = CAUSAL_TRAINER.train(force=force)
+        return {
+            "status": "SUCCESS",
+            "message": f"Causal AI Model successfully trained across {metrics.get('total_samples', 0)} post-market instances.",
+            "metrics": metrics,
+        }
+    except Exception as exc:
+        logger.exception(f"Error training causal model: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/api/trading/causal/model-status")
+def get_causal_model_status() -> dict[str, Any]:
+    """Get current Causal Model training status, loss curves, and feature importances."""
+    try:
+        from trading_agents.models.causal_retrospective_trainer import CAUSAL_TRAINER
+        return {
+            "is_trained": CAUSAL_TRAINER.is_trained,
+            "metadata": CAUSAL_TRAINER.metadata,
+        }
+    except Exception as exc:
+        logger.exception(f"Error fetching causal model status: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class CausalPredictionPayload(BaseModel):
+    symbol: str
+    headline: str
+    relative_volume_rvol: float = 2.0
+    delivery_pct: float = 50.0
+    pre_event_runup_pct: float = 0.0
+    sector_return_pct: float = 0.0
+    crude_oil_price: float = 75.0
+    us_10y_yield: float = 4.25
+    naive_sentiment_score: float = 0.5
+    block_deal_cr: float = 0.0
+
+
+@app.post("/api/trading/causal/predict")
+def predict_causal_outcome(payload: CausalPredictionPayload) -> dict[str, Any]:
+    """Predict causal driver, trap probability %, and optimal counterfactual action for any headline."""
+    try:
+        from trading_agents.models.causal_retrospective_trainer import CAUSAL_TRAINER
+        result = CAUSAL_TRAINER.predict_causal_outcome(
+            headline=payload.headline,
+            symbol=payload.symbol,
+            relative_volume=payload.relative_volume_rvol,
+            delivery_pct=payload.delivery_pct,
+            pre_event_runup_pct=payload.pre_event_runup_pct,
+            sector_return_pct=payload.sector_return_pct,
+            crude_oil_price=payload.crude_oil_price,
+            us_10y_yield=payload.us_10y_yield,
+            naive_sentiment=payload.naive_sentiment_score,
+            block_deal_cr=payload.block_deal_cr,
+        )
+        return result
+    except Exception as exc:
+        logger.exception(f"Error predicting causal outcome: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 

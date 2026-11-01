@@ -25,7 +25,9 @@ def cleanup_duplicates():
         """))
         print("✅ Deduplicated trades table: Kept only latest unique trade per symbol.")
 
-        # 3. Deduplicate news_events: Keep only 1 entry per unique headline
+        # 3. Deduplicate trades table (preserve all valid Long & Short trades)
+
+        # 4. Deduplicate news_events: Keep only 1 entry per unique headline
         conn.execute(text("""
             DELETE n1 FROM news_events n1
             INNER JOIN news_events n2
@@ -34,7 +36,7 @@ def cleanup_duplicates():
         """))
         print("✅ Deduplicated news_events table: Removed redundant headline entries.")
 
-        # 4. Clean orphan tick logs
+        # 5. Clean orphan tick logs
         conn.execute(text("""
             DELETE FROM tick_logs WHERE trade_id NOT IN (SELECT id FROM trades)
         """))

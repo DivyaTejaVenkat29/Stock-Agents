@@ -68,10 +68,12 @@ def _calc_stats(df_subset: pd.DataFrame, all_days_count: int) -> dict[str, Any]:
     win_rate = (win_count / count) * 100.0 if count > 0 else 50.0
 
     # Empirical Beta against market return
-    mkt_returns = df_subset["MktReturn"].dropna()
-    if len(returns) > 5 and mkt_returns.var() > 1e-6:
-        cov = np.cov(returns, mkt_returns)[0][1]
-        beta = cov / mkt_returns.var()
+    valid_mask = df_subset["Return"].notna() & df_subset["MktReturn"].notna()
+    returns_aligned = df_subset.loc[valid_mask, "Return"]
+    mkt_aligned = df_subset.loc[valid_mask, "MktReturn"]
+    if len(returns_aligned) > 5 and mkt_aligned.var() > 1e-6:
+        cov = np.cov(returns_aligned, mkt_aligned)[0][1]
+        beta = cov / mkt_aligned.var()
     else:
         beta = 1.0
 
@@ -148,8 +150,9 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
     domestic_bench_sym = "^NSEI" if is_indian else "^GSPC"  # NIFTY 50 vs S&P 500
     global_bench_sym = "^GSPC" if is_indian else "^IXIC"     # S&P 500 / NASDAQ
 
-    end_date = datetime.now()
-    start_date = end_date - timedelta(days=lookback_days + 60)
+    now = datetime.now()
+    end_date = now + timedelta(days=2)
+    start_date = now - timedelta(days=lookback_days + 60)
 
     # 1. Download target stock historical data
     ticker = yf.Ticker(target_ticker_sym)
@@ -163,6 +166,31 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
 
     if df_stock.empty or len(df_stock) < 30:
         raise ValueError(f"Insufficient historical price data for symbol '{symbol}'.")
+
+    # Recover any missing EOD bar values from fast_info if Yahoo Finance returned NaN for latest session
+    if len(df_stock) > 0 and (pd.isna(df_stock["Close"].iloc[-1]) or df_stock["Close"].iloc[-1] == 0):
+        try:
+            if hasattr(ticker, "fast_info"):
+                last_price = getattr(ticker.fast_info, "last_price", None)
+                if last_price and not math.isnan(last_price):
+                    df_stock.loc[df_stock.index[-1], "Close"] = last_price
+                    d_open = getattr(ticker.fast_info, "open", None)
+                    d_high = getattr(ticker.fast_info, "day_high", None)
+                    d_low = getattr(ticker.fast_info, "day_low", None)
+                    if d_open and not math.isnan(d_open):
+                        df_stock.loc[df_stock.index[-1], "Open"] = d_open
+                    elif pd.isna(df_stock["Open"].iloc[-1]):
+                        df_stock.loc[df_stock.index[-1], "Open"] = last_price
+                    if d_high and not math.isnan(d_high):
+                        df_stock.loc[df_stock.index[-1], "High"] = d_high
+                    elif pd.isna(df_stock["High"].iloc[-1]):
+                        df_stock.loc[df_stock.index[-1], "High"] = last_price
+                    if d_low and not math.isnan(d_low):
+                        df_stock.loc[df_stock.index[-1], "Low"] = d_low
+                    elif pd.isna(df_stock["Low"].iloc[-1]):
+                        df_stock.loc[df_stock.index[-1], "Low"] = last_price
+        except Exception:
+            pass
 
     # 2. Download Domestic Benchmark (^NSEI or ^GSPC)
     df_mkt = yf.download(domestic_bench_sym, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), progress=False)
@@ -186,11 +214,11 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
     if not df_global.empty and df_global.index.tz is not None:
         df_global.index = df_global.index.tz_localize(None)
 
-    df["Open"] = df_stock["Open"]
-    df["High"] = df_stock["High"]
-    df["Low"] = df_stock["Low"]
-    df["Close"] = df_stock["Close"]
-    df["Volume"] = df_stock["Volume"]
+    df["Open"] = df_stock["Open"].ffill()
+    df["High"] = df_stock["High"].ffill()
+    df["Low"] = df_stock["Low"].ffill()
+    df["Close"] = df_stock["Close"].ffill()
+    df["Volume"] = df_stock["Volume"].fillna(0)
 
     # Calculate returns, gaps, ranges
     df["PrevClose"] = df["Close"].shift(1)
@@ -227,7 +255,7 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
     df["MktReturn"] = df["MktReturn"].fillna(0.0)
     df["GlobalReturn"] = df["GlobalReturn"].fillna(0.0)
 
-    # 4. Identify Company Earnings / Major News Dates
+    # 4. Identify Company Earnings & Live Verified News Catalysts
     earnings_dates_set: set[str] = set()
     try:
         ed = ticker.earnings_dates
@@ -235,6 +263,32 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
             for d in ed.index:
                 ts = pd.Timestamp(d)
                 earnings_dates_set.add(ts.strftime("%Y-%m-%d"))
+    except Exception:
+        pass
+
+    # Index yfinance live news items by publication date
+    live_news_by_date: dict[str, dict[str, str]] = {}
+    try:
+        yf_news = getattr(ticker, "news", []) or []
+        for n_item in yf_news:
+            cnt = n_item.get("content") or n_item
+            p_date = cnt.get("pubDate") or cnt.get("displayTime") or ""
+            if p_date:
+                # Handle ISO timestamps or raw date prefixes
+                d_key = str(p_date)[:10]  # YYYY-MM-DD
+                title = cnt.get("title") or ""
+                url = (
+                    (cnt.get("clickThroughUrl") or {}).get("url")
+                    or (cnt.get("canonicalUrl") or {}).get("url")
+                    or cnt.get("link")
+                )
+                provider = (cnt.get("provider") or {}).get("displayName") or cnt.get("publisher") or "Financial News"
+                if title and url and d_key not in live_news_by_date:
+                    live_news_by_date[d_key] = {
+                        "headline": title,
+                        "newsUrl": url,
+                        "source": provider,
+                    }
     except Exception:
         pass
 
@@ -251,8 +305,9 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
         glob_ret = row["GlobalReturn"]
         vol_mult = row["VolMultiplier"]
         
+        has_direct_news = dt_str in live_news_by_date
         is_earnings = dt_str in earnings_dates_set
-        is_idiosyncratic_shock = (abs(ret - mkt_ret) >= 2.5 and vol_mult >= 1.6) or is_earnings
+        is_idiosyncratic_shock = (abs(ret - mkt_ret) >= 2.5 and vol_mult >= 1.6) or is_earnings or has_direct_news
 
         if is_idiosyncratic_shock:
             regimes.append("news_day")
@@ -301,31 +356,6 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
         company_name = info.get("shortName") or info.get("longName") or sym_upper.replace(".NS", "").replace(".BO", "")
     except Exception:
         company_name = sym_upper.replace(".NS", "").replace(".BO", "")
-
-    # Index yfinance live news items by publication date
-    live_news_by_date: dict[str, dict[str, str]] = {}
-    try:
-        yf_news = getattr(ticker, "news", []) or []
-        for n_item in yf_news:
-            cnt = n_item.get("content") or n_item
-            p_date = cnt.get("pubDate") or cnt.get("displayTime") or ""
-            if p_date:
-                d_key = p_date[:10]  # YYYY-MM-DD
-                title = cnt.get("title") or ""
-                url = (
-                    (cnt.get("clickThroughUrl") or {}).get("url")
-                    or (cnt.get("canonicalUrl") or {}).get("url")
-                    or cnt.get("link")
-                )
-                provider = (cnt.get("provider") or {}).get("displayName") or cnt.get("publisher") or "Financial News"
-                if title and url and d_key not in live_news_by_date:
-                    live_news_by_date[d_key] = {
-                        "headline": title,
-                        "newsUrl": url,
-                        "source": provider,
-                    }
-    except Exception:
-        pass
 
     recent_events = []
     recent_tail = df.tail(25).iloc[::-1]  # reverse chronologically

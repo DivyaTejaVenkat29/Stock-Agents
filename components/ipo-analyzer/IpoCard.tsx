@@ -83,6 +83,15 @@ export default function IpoCard({ ipo, onViewDetail }: IpoCardProps) {
               <h3 className="font-mono text-sm font-bold text-foreground group-hover:text-blue-300 transition-colors truncate">
                 {ipo.company_name}
               </h3>
+              {ipo.segment === "SME" || ipo.category === "SME" ? (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-mono font-bold text-amber-300 border border-amber-500/40 uppercase">
+                  🚀 SME
+                </span>
+              ) : (
+                <span className="rounded bg-blue-500/20 px-1.5 py-0.5 text-[9px] font-mono font-bold text-blue-300 border border-blue-500/40 uppercase">
+                  🏢 MAINBOARD
+                </span>
+              )}
               {statusBadge()}
               {ipo.screener_url && (
                 <a
@@ -99,8 +108,13 @@ export default function IpoCard({ ipo, onViewDetail }: IpoCardProps) {
               )}
             </div>
             <p className="text-[11px] text-muted-foreground mt-0.5 font-mono">
-              MAINBOARD · {ipo.sector || "Indian Equities"} · NSE/BSE
+              {ipo.segment === "SME" || ipo.category === "SME" ? "SME PLATFORM" : "MAINBOARD"} · {ipo.sector || "Indian Equities"} · {ipo.listing_at || (ipo.segment === "SME" || ipo.category === "SME" ? "BSE SME / NSE Emerge" : "NSE, BSE")}
             </p>
+            {ipo.business_summary && (
+              <p className="text-[11px] text-foreground/80 mt-1.5 line-clamp-2 leading-relaxed font-sans">
+                {ipo.business_summary}
+              </p>
+            )}
           </div>
 
           {/* Score circle */}

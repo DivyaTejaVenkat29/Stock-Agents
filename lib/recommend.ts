@@ -23,21 +23,73 @@ export function recommendScenario(
   if (!bundle || !bundle.forecast.available) return null;
   const signals: Signal[] = [];
 
-  const surprises = bundle.earningsHistory
-    .filter((r) => r.surprisePercent != null)
-    .slice(-4);
-  if (surprises.length >= 2) {
-    const avg =
-      surprises.reduce((s, r) => s + (r.surprisePercent as number), 0) / surprises.length;
-    signals.push({
-      label:
-        avg > 1
-          ? `EPS beat estimates in recent quarters (avg +${avg.toFixed(1)}%)`
-          : avg < -1
-            ? `EPS missed estimates in recent quarters (avg ${avg.toFixed(1)}%)`
-            : "EPS roughly in line with estimates recently",
-      direction: avg > 1 ? 1 : avg < -1 ? -1 : 0,
-    });
+  // Evaluate EPS trajectory using the freshest observable evidence:
+  // 1. If recent official quarterly EPS reports are available (e.g. from Screener or filings),
+  //    compute YoY EPS growth across the most recent 4 quarters.
+  // 2. If recent declared quarterly history is limited, evaluate recent analyst earnings surprises.
+  const quartersWithEps = (bundle.quarters || []).filter((q) => q.eps != null);
+  let epsEvaluated = false;
+
+  if (quartersWithEps.length >= 5) {
+    // Check YoY EPS performance across the latest 4 declared quarters
+    const qMap = new Map<string, number>();
+    for (const q of quartersWithEps) {
+      if (q.period && q.eps != null) {
+        qMap.set(q.period, q.eps);
+      }
+    }
+
+    const recentQuarters = quartersWithEps.slice(-4);
+    const yoyGrowths: number[] = [];
+
+    for (const q of recentQuarters) {
+      const yr = parseInt(q.period.slice(0, 4), 10);
+      const prevYearPeriod = `${yr - 1}${q.period.slice(4)}`;
+      const prevEps = qMap.get(prevYearPeriod);
+      if (prevEps != null && prevEps !== 0 && q.eps != null) {
+        yoyGrowths.push(((q.eps - prevEps) / Math.abs(prevEps)) * 100);
+      }
+    }
+
+    if (yoyGrowths.length >= 2) {
+      const avgGrowth = yoyGrowths.reduce((s, g) => s + g, 0) / yoyGrowths.length;
+      const latestGrowth = yoyGrowths[yoyGrowths.length - 1];
+      const latestQ = recentQuarters[recentQuarters.length - 1];
+
+      // Give prominence to latest quarter momentum along with 4-quarter average
+      const effectiveGrowth = latestGrowth !== undefined ? latestGrowth : avgGrowth;
+
+      signals.push({
+        label:
+          effectiveGrowth > 5
+            ? `Quarterly EPS growing YoY (${latestQ.label || "recent"} ${effectiveGrowth >= 0 ? "+" : ""}${effectiveGrowth.toFixed(1)}%)`
+            : effectiveGrowth < -5
+              ? `Quarterly EPS down YoY (${latestQ.label || "recent"} ${effectiveGrowth.toFixed(1)}%)`
+              : `Quarterly EPS stable YoY (avg ${avgGrowth >= 0 ? "+" : ""}${avgGrowth.toFixed(1)}%)`,
+        direction: effectiveGrowth > 5 ? 1 : effectiveGrowth < -5 ? -1 : 0,
+      });
+      epsEvaluated = true;
+    }
+  }
+
+  // Fallback to analyst surprise percentage if quarterly YoY wasn't available
+  if (!epsEvaluated) {
+    const surprises = (bundle.earningsHistory || [])
+      .filter((r) => r.surprisePercent != null)
+      .slice(-4);
+    if (surprises.length >= 2) {
+      const avg =
+        surprises.reduce((s, r) => s + (r.surprisePercent as number), 0) / surprises.length;
+      signals.push({
+        label:
+          avg > 1
+            ? `EPS beat estimates in recent quarters (avg +${avg.toFixed(1)}%)`
+            : avg < -1
+              ? `EPS missed estimates in recent quarters (avg ${avg.toFixed(1)}%)`
+              : "EPS roughly in line with estimates recently",
+        direction: avg > 1 ? 1 : avg < -1 ? -1 : 0,
+      });
+    }
   }
 
   const timeline = news?.quarterTimeline;

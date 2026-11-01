@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { getApiBase } from "@/lib/apiConfig";
 import {
   Activity,
   ArrowRight,
   BarChart3,
+  BellRing,
+  Bot,
   Building2,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -19,12 +23,16 @@ import {
   Layers,
   LayoutGrid,
   LineChart,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Rocket,
+  ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
+  Wallet,
   Zap,
 } from "lucide-react";
 
@@ -39,6 +47,15 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    href: "/opening-bell",
+    label: "Opening Bell & Global",
+    shortLabel: "Opening Bell",
+    icon: BellRing,
+    badge: "8:30 AM",
+    badgeColor: "bg-amber-500/20 text-amber-300 border-amber-500/40",
+    description: "CNBC/NDTV stocks to watch, US/UK cues, sector performance & positive/negative news impact",
+  },
   {
     href: "/",
     label: "Forecast Terminal",
@@ -56,6 +73,15 @@ const NAV_ITEMS: NavItem[] = [
     badge: "100",
     badgeColor: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
     description: "Institutional fair-value upside & consensus valuation",
+  },
+  {
+    href: "/quarterly-screener",
+    label: "Quarterly Screener",
+    shortLabel: "Q-Screener",
+    icon: Layers,
+    badge: "Q-Results",
+    badgeColor: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+    description: "Nifty 50 & all-stock quarterly results, YoY/QoQ beats & catalyst tracker",
   },
   {
     href: "/news-analysis",
@@ -85,6 +111,33 @@ const NAV_ITEMS: NavItem[] = [
     description: "Multi-agent autonomous paper-trading, ticks & fine-tuning",
   },
   {
+    href: "/index-patterns",
+    label: "Index Patterns",
+    shortLabel: "Patterns",
+    icon: Crosshair,
+    badge: "5m Live",
+    badgeColor: "bg-cyan-500/20 text-cyan-300 border-cyan-500/40",
+    description: "High-conviction Nifty 50, Bank Nifty & Sensex pattern execution matrix",
+  },
+  {
+    href: "/strategy-verifier",
+    label: "Strategy Verifier",
+    shortLabel: "StratTruth",
+    icon: CheckCircle2,
+    badge: "Truth Log",
+    badgeColor: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+    description: "Verify SMC, Order Blocks, FVGs, ICICI 15m Breaches & Chart Patterns live on TradingView charts",
+  },
+  {
+    href: "/index-rebalancer",
+    label: "Index Rebalancer",
+    shortLabel: "Rebalance",
+    icon: RefreshCw,
+    badge: "Semi-Annual",
+    badgeColor: "bg-cyan-500/20 text-cyan-300 border-cyan-500/40",
+    description: "Automated semi-annual index stock replacement & removed stock audit",
+  },
+  {
     href: "/ipo-analyzer",
     label: "Mainboard IPO Analyzer",
     shortLabel: "IPOs",
@@ -92,6 +145,15 @@ const NAV_ITEMS: NavItem[] = [
     badge: "NSE/BSE",
     badgeColor: "bg-blue-500/15 text-blue-400 border-blue-500/30",
     description: "AI-powered Mainboard IPO research — scoring, valuation & listing analysis",
+  },
+  {
+    href: "/portfolio-research",
+    label: "Long-Term & Portfolio",
+    shortLabel: "Long-Term",
+    icon: ShieldCheck,
+    badge: "VALUATION",
+    badgeColor: "bg-teal-500/15 text-teal-400 border-teal-500/30",
+    description: "Long-term investment research, valuation scanner & portfolio health check",
   },
   {
     href: "/console",
@@ -209,7 +271,7 @@ export default function AppSidebar({ isOpen = true, onClose, onSelectStock }: Ap
     let isMounted = true;
     const fetchLiveTickers = async () => {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+        const apiBase = getApiBase();
         const res = await fetch(`${apiBase}/api/market/quick-tickers`);
         if (res.ok) {
           const data = await res.json();

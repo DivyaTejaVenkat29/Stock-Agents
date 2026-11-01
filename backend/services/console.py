@@ -86,6 +86,14 @@ def calculate_trade_charges(
     }
 
 
+def _is_v_shape_trade(trade: Trade, news: Optional[NewsEvent]) -> bool:
+    """Helper to detect if a trade was executed by V-Shape Pattern Radar."""
+    corpus = f"{trade.decision_rationale or ''} {trade.exit_reason or ''}".lower()
+    if news:
+        corpus += f" {news.source or ''} {news.headline or ''} {news.summary or ''} {news.reasoning or ''}".lower()
+    return "v-shape" in corpus or "v shape" in corpus or "v_shape" in corpus or "apex" in corpus
+
+
 def get_console_overview(
     from_date: Optional[str] = None,
     to_date: Optional[str] = None,
@@ -93,10 +101,12 @@ def get_console_overview(
     year: Optional[int] = None,
     segment: str = "COMBINED",
     symbol: Optional[str] = None,
+    strategy: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Generate comprehensive Zerodha Console overview data:
     - Summary KPI cards (Gross P&L, Charges, Net P&L, Win rates, Ratios)
+    - Strategy Breakdown: Separates V-Shape Pattern Orders from News Sentiment Orders
     - Itemized Charges Breakdown (STT, GST, Exchange, Brokerage, SEBI)
     - Daily P&L Calendar Heatmap points
     - Cumulative Equity Curve trajectory
@@ -123,14 +133,16 @@ def get_console_overview(
         if not trade.created_at:
             continue
 
-        trade_date_str = trade.created_at.strftime("%Y-%m-%d")
+        # Convert UTC to IST (+5:30) for accurate Indian market reporting
+        ist_dt = trade.created_at + timedelta(hours=5, minutes=30)
+        trade_date_str = ist_dt.strftime("%Y-%m-%d")
         t_key = (trade.symbol, trade_date_str)
         if t_key in seen_trade_keys:
             continue
         seen_trade_keys.add(t_key)
 
-        t_month = trade.created_at.month
-        t_year = trade.created_at.year
+        t_month = ist_dt.month
+        t_year = ist_dt.year
         m_key = f"{t_year}-{t_month:02d}"
 
         is_closed = trade.status in [
@@ -160,7 +172,7 @@ def get_console_overview(
             available_months_map[m_key] = {
                 "month": t_month,
                 "year": t_year,
-                "label": trade.created_at.strftime("%B %Y"),
+                "label": ist_dt.strftime("%B %Y"),
                 "trades_count": 0,
                 "net_pnl": 0.0,
             }
@@ -168,6 +180,8 @@ def get_console_overview(
         available_months_map[m_key]["net_pnl"] = round(
             available_months_map[m_key]["net_pnl"] + net_pnl, 2
         )
+
+        is_v_shape = _is_v_shape_trade(trade, news)
 
         enriched_trades.append({
             "id": trade.id,
@@ -191,6 +205,9 @@ def get_console_overview(
             "charges": charges,
             "is_closed": is_closed,
             "is_win": gross_pnl > 0,
+            "is_v_shape": is_v_shape,
+            "strategy_type": "V_SHAPE" if is_v_shape else "NEWS",
+            "strategy_label": "⚡ V-Shape Pattern" if is_v_shape else "📰 News Catalyst",
             "exit_reason": trade.exit_reason or ("Open Position" if not is_closed else "Square Off"),
             "decision_action": trade.decision_action or "HOLD_FOR_NEXT",
             "decision_rationale": trade.decision_rationale or "",
@@ -201,8 +218,55 @@ def get_console_overview(
             "catalyst_headline": news.headline if news else None,
         })
 
-    # Apply date filters if supplied
+    # Strategy Separation Aggregations across all trades
+    v_trades = [t for t in enriched_trades if t["is_v_shape"]]
+    v_closed = [t for t in v_trades if t["is_closed"]]
+    v_wins = [t for t in v_closed if t["is_win"]]
+    v_gross = round(sum(t["gross_pnl"] for t in v_closed), 2)
+    v_charges = round(sum(t["charges"]["total_charges"] for t in v_trades), 2)
+    v_net = round(v_gross - v_charges, 2)
+    v_win_rate = round((len(v_wins) / len(v_closed) * 100.0), 1) if v_closed else 0.0
+
+    n_trades = [t for t in enriched_trades if not t["is_v_shape"]]
+    n_closed = [t for t in n_trades if t["is_closed"]]
+    n_wins = [t for t in n_closed if t["is_win"]]
+    n_gross = round(sum(t["gross_pnl"] for t in n_closed), 2)
+    n_charges = round(sum(t["charges"]["total_charges"] for t in n_trades), 2)
+    n_net = round(n_gross - n_charges, 2)
+    n_win_rate = round((len(n_wins) / len(n_closed) * 100.0), 1) if n_closed else 0.0
+
+    strategy_breakdown = {
+        "v_shape": {
+            "label": "⚡ V-Shape Pattern Radar",
+            "trades_count": len(v_trades),
+            "closed_trades": len(v_closed),
+            "wins": len(v_wins),
+            "losses": len(v_closed) - len(v_wins),
+            "win_rate_pct": v_win_rate,
+            "gross_pnl": v_gross,
+            "charges": v_charges,
+            "net_pnl": v_net,
+        },
+        "news_sentiment": {
+            "label": "📰 News Catalyst Sentiment",
+            "trades_count": len(n_trades),
+            "closed_trades": len(n_closed),
+            "wins": len(n_wins),
+            "losses": len(n_closed) - len(n_wins),
+            "win_rate_pct": n_win_rate,
+            "gross_pnl": n_gross,
+            "charges": n_charges,
+            "net_pnl": n_net,
+        },
+    }
+
+    # Apply date & strategy filters if supplied
     filtered_trades = enriched_trades
+    if strategy and strategy.upper() == "V_SHAPE":
+        filtered_trades = [t for t in filtered_trades if t["is_v_shape"]]
+    elif strategy and strategy.upper() == "NEWS":
+        filtered_trades = [t for t in filtered_trades if not t["is_v_shape"]]
+
     if from_date:
         filtered_trades = [t for t in filtered_trades if t["date"] >= from_date]
     if to_date:
@@ -333,11 +397,18 @@ def get_console_overview(
         comp_name = s_trades[0]["company_name"]
         sector = s_trades[0]["sector"]
 
+        v_count = sum(1 for t in s_trades if t["is_v_shape"])
+        news_count = len(s_trades) - v_count
+        primary_strat = "V_SHAPE" if v_count == len(s_trades) else ("NEWS" if news_count == len(s_trades) else "MIXED")
+
         symbol_breakdown.append({
             "symbol": sym,
             "company_name": comp_name,
             "sector": sector,
             "trades_count": len(s_trades),
+            "v_shape_trades": v_count,
+            "news_trades": news_count,
+            "primary_strategy": primary_strat,
             "wins": s_wins,
             "losses": len(s_trades) - s_wins,
             "win_rate_pct": round(s_wins / len(s_trades) * 100.0, 1),
@@ -381,6 +452,7 @@ def get_console_overview(
             "best_day": best_day,
             "worst_day": worst_day,
         },
+        "strategy_breakdown": strategy_breakdown,
         "charges_breakdown": {
             "brokerage": total_brokerage,
             "stt_ctt": total_stt,
@@ -404,10 +476,11 @@ def get_tradebook(
     symbol: Optional[str] = None,
     side: Optional[str] = None,
     status: Optional[str] = None,
+    strategy: Optional[str] = None,
     limit: int = 300,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """Return enriched tradebook records with itemized charges and catalyst links."""
+    """Return enriched tradebook records with itemized charges, catalyst links, and strategy separation."""
     with get_db_session() as db:
         query = db.query(Trade, NewsEvent).outerjoin(NewsEvent, Trade.news_event_id == NewsEvent.id)
 
@@ -426,7 +499,16 @@ def get_tradebook(
         if not trade.created_at:
             continue
 
-        trade_date_str = trade.created_at.strftime("%Y-%m-%d")
+        # Strategy check
+        is_v_shape = _is_v_shape_trade(trade, news)
+        if strategy and strategy.upper() == "V_SHAPE" and not is_v_shape:
+            continue
+        if strategy and strategy.upper() == "NEWS" and is_v_shape:
+            continue
+
+        # Convert UTC to IST (+5:30) for accurate Indian Standard Time reporting
+        ist_dt = trade.created_at + timedelta(hours=5, minutes=30)
+        trade_date_str = ist_dt.strftime("%Y-%m-%d")
         t_key = (trade.symbol, trade_date_str)
         if t_key in seen_trade_keys:
             continue
@@ -459,7 +541,7 @@ def get_tradebook(
             "id": trade.id,
             "trade_ref": trade.trade_ref,
             "date": trade_date_str,
-            "time_ist": trade.created_at.strftime("%H:%M:%S IST"),
+            "time_ist": ist_dt.strftime("%H:%M:%S IST"),
             "symbol": trade.symbol,
             "company_name": news.company_name if news else trade.symbol.replace(".NS", ""),
             "sector": news.sector if news else "General",
@@ -472,6 +554,9 @@ def get_tradebook(
             "stop_loss": round(trade.stop_loss, 2),
             "take_profit": round(trade.take_profit, 2),
             "trailing_stop": round(trade.trailing_stop, 2) if trade.trailing_stop else None,
+            "is_v_shape": is_v_shape,
+            "strategy_type": "V_SHAPE" if is_v_shape else "NEWS",
+            "strategy_label": "⚡ V-Shape Pattern" if is_v_shape else "📰 News Catalyst",
             "turnover": charges["turnover"],
             "gross_pnl": round(gross_pnl, 2),
             "gross_pnl_pct": round(float(trade.realized_pnl_pct or 0.0), 2),

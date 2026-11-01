@@ -236,7 +236,10 @@ class IPOCandidate(Base):
     expected_listing_gain_pct = Column(Float, default=0.0)
     conviction_score = Column(Float, default=0.5)
 
-    # Detailed AI Rationale & Factors
+    # Detailed AI Rationale & Business Details
+    business_summary = Column(Text, nullable=True)        # What the company does, business model & manufacturing
+    key_products_services = Column(Text, nullable=True)   # Specific products made & service offerings (JSON / text)
+    target_markets_clients = Column(Text, nullable=True)  # Client base, end markets & export/domestic footprint
     strengths_json = Column(Text, nullable=True)  # Pros array in JSON
     risks_json = Column(Text, nullable=True)      # Cons array in JSON
     llm_summary = Column(Text, nullable=True)      # Deep AI quantitative breakdown

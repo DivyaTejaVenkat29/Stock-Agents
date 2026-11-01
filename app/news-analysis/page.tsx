@@ -20,10 +20,13 @@ import {
   Zap,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
+import PageFilterBar from "@/components/filters/PageFilterBar";
 import NewsRegimeAnalysisPanel from "@/components/NewsRegimeAnalysisPanel";
-import { fetchNewsRegimes, fetchStock } from "@/lib/api";
+import { NewsAudioDebrief } from "@/components/NewsAudioDebrief";
+import CatalystImpactSimulator from "@/components/CatalystImpactSimulator";
+import { fetchNews, fetchNewsRegimes, fetchPostMarketDebriefs, fetchStock } from "@/lib/api";
 import { formatNumber, formatPercent, formatStockPrice } from "@/lib/format";
-import type { NewsRegimeAnalysisResponse, StockBundle } from "@/lib/types";
+import type { NewsBundle, NewsRegimeAnalysisResponse, StockBundle } from "@/lib/types";
 
 const POPULAR_INDIAN_STOCKS = [
   { symbol: "RELIANCE.NS", name: "Reliance Industries", sector: "Energy / Conglomerate" },
@@ -31,6 +34,7 @@ const POPULAR_INDIAN_STOCKS = [
   { symbol: "HDFCBANK.NS", name: "HDFC Bank", sector: "Banking" },
   { symbol: "INFY.NS", name: "Infosys", sector: "IT Services" },
   { symbol: "ICICIBANK.NS", name: "ICICI Bank", sector: "Banking" },
+  { symbol: "TITAN.NS", name: "Titan Company", sector: "Jewellery & Lifestyle" },
   { symbol: "TMCV.NS", name: "Tata Motors", sector: "Automotive" },
   { symbol: "SBIN.NS", name: "State Bank of India", sector: "PSU Banking" },
   { symbol: "BHARTIARTL.NS", name: "Bharti Airtel", sector: "Telecom" },
@@ -46,6 +50,8 @@ export default function NewsRegimesPage() {
   const [searchInput, setSearchInput] = useState("");
   const [regimesData, setRegimesData] = useState<NewsRegimeAnalysisResponse | null>(null);
   const [stockBundle, setStockBundle] = useState<StockBundle | null>(null);
+  const [newsBundle, setNewsBundle] = useState<NewsBundle | null>(null);
+  const [postMarketDebriefs, setPostMarketDebriefs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,9 +59,11 @@ export default function NewsRegimesPage() {
     setLoading(true);
     setError(null);
     try {
-      const [regRes, stockRes] = await Promise.allSettled([
+      const [regRes, stockRes, newsRes, debriefsRes] = await Promise.allSettled([
         fetchNewsRegimes(sym),
         fetchStock(sym),
+        fetchNews(sym),
+        fetchPostMarketDebriefs(sym),
       ]);
 
       if (regRes.status === "fulfilled") {
@@ -66,6 +74,18 @@ export default function NewsRegimesPage() {
 
       if (stockRes.status === "fulfilled") {
         setStockBundle(stockRes.value);
+      }
+
+      if (newsRes.status === "fulfilled") {
+        setNewsBundle(newsRes.value);
+      } else {
+        setNewsBundle(null);
+      }
+
+      if (debriefsRes.status === "fulfilled") {
+        setPostMarketDebriefs(debriefsRes.value?.debriefs || []);
+      } else {
+        setPostMarketDebriefs([]);
       }
     } catch {
       setError("An unexpected error occurred.");
@@ -124,26 +144,62 @@ export default function NewsRegimesPage() {
             </div>
           </div>
 
-          {/* Indian Bluechips Selector Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto terminal-scroll pb-1">
-            <span className="shrink-0 text-[11px] uppercase font-semibold text-accent flex items-center gap-1 font-sans">
-              Bluechips:
-            </span>
-            {POPULAR_INDIAN_STOCKS.map((st) => (
+        {/* Page-Specific Filter Bar */}
+        <PageFilterBar
+          title="Stock & Catalyst Selector"
+          badgeCount={POPULAR_INDIAN_STOCKS.length}
+          badgeLabel="tracked bluechips"
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          searchPlaceholder="Search ticker to analyze (e.g. RELIANCE, TCS, AAPL)…"
+          hasActiveFilters={Boolean(searchInput || symbol !== "RELIANCE.NS")}
+          onResetFilters={() => {
+            setSearchInput("");
+            setSymbol("RELIANCE.NS");
+          }}
+          actions={
+            <form onSubmit={handleSearchSubmit}>
+              <button
+                type="submit"
+                className="h-8 rounded-lg bg-accent/20 hover:bg-accent/30 text-accent font-semibold px-3 text-xs transition-colors border border-accent/30"
+              >
+                Analyze Stock
+              </button>
+            </form>
+          }
+        >
+          {/* Quick Bluechip Pills */}
+          <div className="flex items-center gap-1 overflow-x-auto terminal-scroll py-0.5 max-w-lg">
+            {POPULAR_INDIAN_STOCKS.slice(0, 7).map((st) => (
               <button
                 key={st.symbol}
                 type="button"
                 onClick={() => selectStock(st.symbol)}
-                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-mono transition-all ${symbol === st.symbol
-                    ? "border-accent bg-accent/15 text-accent font-bold shadow-xs"
+                className={`shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-mono transition-all ${
+                  symbol === st.symbol
+                    ? "border-accent bg-accent/20 text-accent font-bold shadow-xs"
                     : "border-border bg-surface-2/60 text-muted-foreground hover:border-accent/40 hover:text-foreground"
-                  }`}
+                }`}
               >
                 {st.symbol.replace(".NS", "")}
               </button>
             ))}
           </div>
-        </div>
+        </PageFilterBar>
+      </div>
+
+        {/* 🎙️ AI Morning Audio Debrief & Voice Commentary */}
+        <NewsAudioDebrief
+          symbol={symbol}
+          companyName={stats?.shortName || symbol}
+          stats={stats}
+          regimesData={regimesData}
+          newsArticles={newsBundle?.articles}
+          earningsHistory={stockBundle?.earningsHistory}
+          quarters={stockBundle?.quarters}
+          postMarketDebriefs={postMarketDebriefs}
+          isLoadingNews={loading}
+        />
 
         {/* Header Ticker Card */}
         {stats && (
@@ -197,6 +253,9 @@ export default function NewsRegimesPage() {
 
         {/* The 4 Regime Analysis Interactive Panel */}
         <NewsRegimeAnalysisPanel data={regimesData} loading={loading} />
+
+        {/* Real-Time Catalyst Impact Predictor & Supply Chain Ripple Engine */}
+        <CatalystImpactSimulator />
 
         {/* Educational Institutional Regime Taxonomy Section */}
         <section className="rounded-lg border border-line bg-surface-1 p-5 space-y-4">

@@ -117,13 +117,13 @@ def _parse_articles(url: str, cutoff: Optional[datetime] = None) -> list[dict[st
     return articles
 
 
-def fetch_stock_news(topics: list[str], days: int = 7, limit: int = 30) -> list[dict[str, Any]]:
+def fetch_stock_news(topics: list[str], days: int = 7, limit: int = 150) -> list[dict[str, Any]]:
     """Fetch news from Google News RSS for the given topics, last `days` days."""
     url = GOOGLE_NEWS_RSS.format(query=quote_plus(" ".join(topics)))
     return _parse_articles(url, cutoff=datetime.now() - timedelta(days=days))[:limit]
 
 
-def fetch_news_window(topics: list[str], start: datetime, end: datetime, limit: int = 40) -> list[dict[str, Any]]:
+def fetch_news_window(topics: list[str], start: datetime, end: datetime, limit: int = 150) -> list[dict[str, Any]]:
     """Fetch news for a specific date window via Google News after:/before: operators."""
     query = f"{' '.join(topics)} after:{start:%Y-%m-%d} before:{end:%Y-%m-%d}"
     url = GOOGLE_NEWS_RSS.format(query=quote_plus(query))
@@ -178,24 +178,68 @@ def _timeline_from_windows(
     return {"buckets": buckets, "quarterScore": quarter_score, "trend": trend}
 
 
+def clean_company_name(symbol: str, company_name: Optional[str] = None) -> str:
+    base = symbol.split(".")[0]
+    if not company_name:
+        return base
+    name = company_name
+    # Strip common corporate suffixes that cause noise in search engines
+    for suffix in ["LIMITED", "LTD", "LTD.", "CORP", "CORPORATION", "INC", "INC.", "PLC", "HOLDINGS", "GROUP", "CO", "CO."]:
+        name = re.sub(rf"\b{suffix}\b", "", name, flags=re.IGNORECASE)
+    name = re.sub(r"\s+", " ", name).strip()
+    return name or base
+
+
+def _is_spam_or_irrelevant(title: str, summary: str, base_symbol: str, clean_name: str) -> bool:
+    """Filter out generic exchange directory spam and irrelevant aggregator articles."""
+    lower_title = title.lower()
+    lower_summary = summary.lower()
+    
+    # Generic SEO spam headlines from aggregators
+    spam_patterns = [
+        "national stock exchange of india limited (nse) share price",
+        "bombay stock exchange (bse) share price",
+        "share price bse - techgraph",
+        "share price nse - techgraph",
+    ]
+    for sp in spam_patterns:
+        if sp in lower_title:
+            return True
+
+    # Ensure the title or summary contains either the ticker base or the core company name
+    symbol_match = base_symbol.lower() in lower_title or base_symbol.lower() in lower_summary
+    name_tokens = [t.lower() for t in clean_name.split() if len(t) > 2]
+    name_match = any(t in lower_title or t in lower_summary for t in name_tokens)
+    
+    # If neither symbol nor name appears in article, it's irrelevant
+    if not symbol_match and not name_match:
+        return True
+
+    return False
+
+
 def get_ticker_news(symbol: str, company_name: Optional[str] = None) -> dict[str, Any]:
     """Quarter-wide news + aggregate sentiment for a ticker symbol.
 
     Articles are gathered from a fresh recent-news query plus one query per
-    month of the last quarter, deduplicated by headline, so the feed and the
-    sentiment analysis both cover the whole last-quarter-to-present span.
+    month of the last quarter, deduplicated by headline, filtered for relevance,
+    so the feed and the sentiment analysis both cover the whole last-quarter-to-present span.
     """
     base_symbol = symbol.split(".")[0]
-    topics = [base_symbol, "stock"]
-    if company_name:
-        topics = [company_name, "stock"]
+    clean_name = clean_company_name(symbol, company_name)
+    
+    # Use clean specific search terms to avoid broad keyword dilution
+    if clean_name and clean_name.lower() != base_symbol.lower():
+        topics = [f'"{clean_name}"', "stock"]
+    else:
+        topics = [f'"{base_symbol}"', "stock"]
 
     now = datetime.now()
     windows = _month_windows(now)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        recent_future = pool.submit(fetch_stock_news, topics, 7, 40)
-        window_futures = [pool.submit(fetch_news_window, topics, s, e) for s, e in windows]
+        recent_future = pool.submit(fetch_stock_news, topics, 7, 100)
+        window_futures = [pool.submit(fetch_news_window, topics, s, e, 100) for s, e in windows]
         recent = recent_future.result()
         results = [f.result() for f in window_futures]
 
@@ -204,12 +248,18 @@ def get_ticker_news(symbol: str, company_name: Optional[str] = None) -> dict[str
     seen: set[str] = set()
     articles = []
     for article in recent + [a for r in results for a in r]:
-        key = (article["title"] or "").strip().lower()
-        if key and key not in seen:
-            seen.add(key)
-            articles.append(article)
+        title = (article["title"] or "").strip()
+        summary = (article["summary"] or "").strip()
+        key = title.lower()
+        if not key or key in seen:
+            continue
+        if _is_spam_or_irrelevant(title, summary, base_symbol, clean_name):
+            continue
+        seen.add(key)
+        articles.append(article)
+
     articles.sort(key=lambda a: a["published"] or "", reverse=True)
-    articles = articles[:150]
+    articles = articles[:300]
 
     scores = [a["sentiment"]["score"] for a in articles]
     avg = round(sum(scores) / len(scores), 3) if scores else 0.0
@@ -233,3 +283,4 @@ def get_ticker_news(symbol: str, company_name: Optional[str] = None) -> dict[str
         "quarterTimeline": timeline,
         "articles": articles,
     }
+

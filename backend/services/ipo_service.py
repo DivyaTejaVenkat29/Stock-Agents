@@ -40,6 +40,8 @@ def get_all_ipo_candidates(
             risks = json.loads(r.risks_json) if r.risks_json else []
             historical = json.loads(r.historical_financials_json) if r.historical_financials_json else []
 
+            products = json.loads(r.key_products_services) if r.key_products_services else []
+
             result.append({
                 "id": r.id,
                 "company_name": r.company_name,
@@ -47,6 +49,9 @@ def get_all_ipo_candidates(
                 "sector": r.sector,
                 "category": r.category or "MID_CAP",
                 "status": r.status,
+                "business_summary": r.business_summary,
+                "key_products_services": products,
+                "target_markets_clients": r.target_markets_clients,
                 "issue_price_min": r.issue_price_min,
                 "issue_price_max": r.issue_price_max,
                 "lot_size": r.lot_size,
@@ -96,6 +101,7 @@ def get_ipo_by_id(ipo_id: int) -> Optional[dict[str, Any]]:
         strengths = json.loads(r.strengths_json) if r.strengths_json else []
         risks = json.loads(r.risks_json) if r.risks_json else []
         historical = json.loads(r.historical_financials_json) if r.historical_financials_json else []
+        products = json.loads(r.key_products_services) if r.key_products_services else []
 
         return {
             "id": r.id,
@@ -104,6 +110,9 @@ def get_ipo_by_id(ipo_id: int) -> Optional[dict[str, Any]]:
             "sector": r.sector,
             "category": r.category or "MID_CAP",
             "status": r.status,
+            "business_summary": r.business_summary,
+            "key_products_services": products,
+            "target_markets_clients": r.target_markets_clients,
             "issue_price_min": r.issue_price_min,
             "issue_price_max": r.issue_price_max,
             "lot_size": r.lot_size,

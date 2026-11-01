@@ -1,5 +1,4 @@
 import type { StockBundle } from "./types";
-import { formatMoney } from "./format";
 
 export function exportForecastToCSV(bundle: StockBundle) {
   const { symbol, stats, forecast, quarters } = bundle;

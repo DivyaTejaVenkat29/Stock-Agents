@@ -29,6 +29,35 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
     # Commodities & Exchanges
     "MULTI COMMODITY EXCHANGE": {"symbol": "MCX.NS", "name": "Multi Commodity Exchange", "sector": "Financial Services"},
     "MCX": {"symbol": "MCX.NS", "name": "Multi Commodity Exchange", "sector": "Financial Services"},
+    "BSE LIMITED": {"symbol": "BSE.NS", "name": "BSE Limited", "sector": "Capital Markets"},
+    "BSE LTD": {"symbol": "BSE.NS", "name": "BSE Limited", "sector": "Capital Markets"},
+    "BSE": {"symbol": "BSE.NS", "name": "BSE Limited", "sector": "Capital Markets"},
+    "CDSL": {"symbol": "CDSL.NS", "name": "Central Depository Services", "sector": "Capital Markets"},
+    "CENTRAL DEPOSITORY SERVICES": {"symbol": "CDSL.NS", "name": "Central Depository Services", "sector": "Capital Markets"},
+    "ANGEL ONE": {"symbol": "ANGELONE.NS", "name": "Angel One", "sector": "Capital Markets"},
+    "ANGELONE": {"symbol": "ANGELONE.NS", "name": "Angel One", "sector": "Capital Markets"},
+    "NIPPON LIFE": {"symbol": "NAM-INDIA.NS", "name": "Nippon Life India AMC", "sector": "Asset Management"},
+    "NIPPON LIFE AMC": {"symbol": "NAM-INDIA.NS", "name": "Nippon Life India AMC", "sector": "Asset Management"},
+
+    # Domestic Fiscal, Tax & Macro Regulatory Policy Mappings (Dalal Street Drivers)
+    "LTCG": {"symbol": "BSE.NS", "name": "BSE Limited (LTCG Relief Proxy)", "sector": "Capital Markets"},
+    "LONG TERM CAPITAL GAINS": {"symbol": "BSE.NS", "name": "BSE Limited (LTCG Relief Proxy)", "sector": "Capital Markets"},
+    "STT": {"symbol": "BSE.NS", "name": "BSE Limited (STT Relief Proxy)", "sector": "Capital Markets"},
+    "SECURITIES TRANSACTION TAX": {"symbol": "BSE.NS", "name": "BSE Limited (STT Relief Proxy)", "sector": "Capital Markets"},
+    "CAPITAL GAINS TAX": {"symbol": "CDSL.NS", "name": "CDSL (Tax Policy Proxy)", "sector": "Capital Markets"},
+    "FINANCE MINISTER": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (FinMin Policy Proxy)", "sector": "Index Benchmark"},
+    "NIRMALA SITHARAMAN": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (FinMin Policy Proxy)", "sector": "Index Benchmark"},
+    "FM SAYS": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (FinMin Policy Proxy)", "sector": "Index Benchmark"},
+    "FM SITHARAMAN": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (FinMin Policy Proxy)", "sector": "Index Benchmark"},
+    "MINISTRY OF FINANCE": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (FinMin Policy Proxy)", "sector": "Index Benchmark"},
+    "GST COUNCIL": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (GST Policy Proxy)", "sector": "Index Benchmark"},
+    "GST RATE": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (GST Policy Proxy)", "sector": "Index Benchmark"},
+    "UNION BUDGET": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (Budget Policy Proxy)", "sector": "Index Benchmark"},
+    "BUDGET PREPARATIONS": {"symbol": "NIFTYBEES.NS", "name": "Nifty 50 ETF (Budget Policy Proxy)", "sector": "Index Benchmark"},
+    "REPO RATE": {"symbol": "BANKBEES.NS", "name": "Bank Nifty ETF (Monetary Policy Proxy)", "sector": "Banking Index"},
+    "MONETARY POLICY": {"symbol": "BANKBEES.NS", "name": "Bank Nifty ETF (RBI Policy Proxy)", "sector": "Banking Index"},
+    "RBI MPC": {"symbol": "BANKBEES.NS", "name": "Bank Nifty ETF (RBI Policy Proxy)", "sector": "Banking Index"},
+    "RBI POLICY": {"symbol": "BANKBEES.NS", "name": "Bank Nifty ETF (RBI Policy Proxy)", "sector": "Banking Index"},
 
     "SBI LIFE INSURANCE": {"symbol": "SBILIFE.NS", "name": "SBI Life Insurance", "sector": "Insurance"},
     "SBI LIFE": {"symbol": "SBILIFE.NS", "name": "SBI Life Insurance", "sector": "Insurance"},
@@ -54,6 +83,10 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
     "WIPRO": {"symbol": "WIPRO.NS", "name": "Wipro", "sector": "IT Services"},
     "HCLTECH": {"symbol": "HCLTECH.NS", "name": "HCL Technologies", "sector": "IT Services"},
     "HCL TECH": {"symbol": "HCLTECH.NS", "name": "HCL Technologies", "sector": "IT Services"},
+    "SRIT INDIA": {"symbol": "SRIT.NS", "name": "SRIT India", "sector": "IT Services"},
+    "SRIT INDIA LIMITED": {"symbol": "SRIT.NS", "name": "SRIT India", "sector": "IT Services"},
+    "SRITIND": {"symbol": "SRIT.NS", "name": "SRIT India", "sector": "IT Services"},
+    "SRIT": {"symbol": "SRIT.NS", "name": "SRIT India", "sector": "IT Services"},
 
     # Tata Group Distinct Companies
     "TATA MOTORS PASSENGER VEHICLES": {"symbol": "TMPV.NS", "name": "Tata Motors Passenger Vehicles", "sector": "Auto"},
@@ -127,8 +160,10 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
     "HINDALCO": {"symbol": "HINDALCO.NS", "name": "Hindalco Industries", "sector": "Metals"},
     "HINDUSTAN UNILEVER": {"symbol": "HINDUNILVR.NS", "name": "Hindustan Unilever", "sector": "FMCG"},
     "HINDUNILVR": {"symbol": "HINDUNILVR.NS", "name": "Hindustan Unilever", "sector": "FMCG"},
-    "HUL": {"symbol": "HINDUNILVR.NS", "name": "Hindustan Unilever", "sector": "FMCG"},
     "ONGC": {"symbol": "ONGC.NS", "name": "ONGC", "sector": "Oil & Gas"},
+    "OIL INDIA": {"symbol": "OIL.NS", "name": "Oil India Ltd", "sector": "Oil & Gas"},
+    "OIL": {"symbol": "OIL.NS", "name": "Oil India Ltd", "sector": "Oil & Gas"},
+    "GAIL": {"symbol": "GAIL.NS", "name": "GAIL India", "sector": "Gas Utility"},
     "BPCL": {"symbol": "BPCL.NS", "name": "BPCL", "sector": "Oil & Gas"},
     "IOC": {"symbol": "IOC.NS", "name": "Indian Oil Corp", "sector": "Oil & Gas"},
     "ETERNAL": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato/Blinkit)", "sector": "Consumer Tech"},
@@ -259,3 +294,12 @@ def extract_indian_stock_entities(text: str) -> list[dict[str, str]]:
                 })
 
     return results
+
+
+def map_headline_to_ticker(text: str) -> Optional[str]:
+    """Extract primary NSE ticker string from headline or return None."""
+    entities = extract_indian_stock_entities(text)
+    if entities:
+        return entities[0]["symbol"].replace(".NS", "").replace(".BO", "").strip()
+    return None
+

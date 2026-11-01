@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StratTruth | Indian Markets Strategy Verifier & Chart Overlay</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Lightweight Charts by TradingView for crystal clear candlestick rendering -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1>StratTruth <span class="badge-live">LIVE VERIFIER</span></h1>
+          <p class="tagline">Verify if trading strategies are TRUE or LYING on live Indian & Global charts</p>
+        </div>
+      </div>
+
+      <!-- Asset & Timeframe Selectors -->
+      <div class="market-controls">
+        <div class="control-group">
+          <label>INSTRUMENT</label>
+          <select id="asset-select" class="custom-select">
+            <option value="NIFTY50" selected>NSE: NIFTY 50</option>
+            <option value="BANKNIFTY">NSE: BANK NIFTY</option>
+            <option value="RELIANCE">NSE: RELIANCE</option>
+            <option value="HDFCBANK">NSE: HDFC BANK</option>
+            <option value="TCS">NSE: TCS</option>
+            <option value="INFY">NSE: INFOSYS</option>
+            <option value="BTCUSDT">CRYPTO: BTC/USDT (24/7)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label>TIMEFRAME</label>
+          <div class="timeframe-buttons">
+            <button class="tf-btn" data-tf="5m">5M</button>
+            <button class="tf-btn active" data-tf="15m">15M</button>
+            <button class="tf-btn" data-tf="1H">1H</button>
+            <button class="tf-btn" data-tf="1D">1D</button>
+          </div>
+        </div>
+
+        <div class="control-group simulation-group">
+          <label>SIMULATOR</label>
+          <div class="sim-buttons">
+            <button id="btn-play-pause" class="btn-sim" title="Simulate real-time incoming ticks">
+              <span id="play-icon">▶</span> <span id="play-text">Live Ticks</span>
+            </button>
+            <button id="btn-reset" class="btn-sim btn-reset" title="Reset chart data">↺</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <div class="main-body">
+      <!-- Strategy Selector Sidebar / Panel -->
+      <aside class="strategy-sidebar">
+        <div class="sidebar-header">
+          <h2>Strategy Overlays</h2>
+          <span class="subtext">Click any strategy to test if it worked or lied</span>
+        </div>
+
+        <!-- Strategy Buttons List -->
+        <div class="strategy-list" id="strategy-list">
+          <!-- Populated by JS with live truth/accuracy stats -->
+        </div>
+
+        <!-- Strategy Confluence Filter -->
+        <div class="confluence-card">
+          <div class="confluence-header">
+            <span class="icon">⚡</span>
+            <div>
+              <h3>Confluence Score</h3>
+              <p>Combining strategies filters out false "lying" traps</p>
+            </div>
+          </div>
+          <div class="confluence-bar-bg">
+            <div id="confluence-bar" class="confluence-bar-fill" style="width: 45%;"></div>
+          </div>
+          <div class="confluence-stats">
+            <span id="active-count">0 Strategies Active</span>
+            <span id="confluence-winrate" class="winrate-highlight">Base Winrate: 52%</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Central Chart View Area -->
+      <section class="chart-section">
+        <!-- Chart HUD Overlay Header -->
+        <div class="chart-hud">
+          <div class="hud-asset-info">
+            <span id="hud-ticker" class="hud-ticker">NSE: NIFTY 50</span>
+            <span id="hud-price" class="hud-price">24,852.40</span>
+            <span id="hud-change" class="hud-change positive">+142.10 (+0.58%)</span>
+            <span class="hud-time" id="hud-time">Market Session: NSE IST</span>
+          </div>
+
+          <!-- Active Overlays Tags -->
+          <div class="active-tags-container" id="active-tags">
+            <span class="tag-hint">Click a strategy button on the left to overlap chart</span>
+          </div>
+        </div>
+
+        <!-- TradingView Chart Container -->
+        <div id="chart-container" class="chart-container"></div>
+
+        <!-- Real-Time Strategy Inspection Log / Truth Table -->
+        <div class="truth-panel">
+          <div class="truth-header">
+            <div class="truth-title">
+              <span class="dot-indicator"></span>
+              <h3>Real-Time Strategy Verification & Truth Log</h3>
+            </div>
+            <div class="truth-summary">
+              <span class="stat-pill win">Wins: <strong id="stat-wins">0</strong></span>
+              <span class="stat-pill loss">Lies/Fails: <strong id="stat-fails">0</strong></span>
+              <span class="stat-pill rate">Verified Win Rate: <strong id="stat-winrate">0%</strong></span>
+            </div>
+          </div>
+          <div class="truth-table-wrapper">
+            <table class="truth-table">
+              <thead>
+                <tr>
+                  <th>Time (IST)</th>
+                  <th>Strategy Model</th>
+                  <th>Trigger Level</th>
+                  <th>Signal Type</th>
+                  <th>Target / SL</th>
+                  <th>Outcome (Truth vs Lie)</th>
+                  <th>R:R Gained</th>
+                </tr>
+              </thead>
+              <tbody id="truth-log-tbody">
+                <!-- Dynamically filled with validated vs fake signals -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="real_data.js"></script>
+  <script src="data.js"></script>
+  <script src="chart.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
