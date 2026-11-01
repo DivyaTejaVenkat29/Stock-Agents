@@ -324,9 +324,9 @@ BENCHMARK_PROFILES: list[dict[str, Any]] = [
         "overall_sentiment_score": 0.89,
     },
     {
-        "symbol": "ZOMATO.NS",
-        "display_symbol": "ZOMATO",
-        "company_name": "Zomato Ltd",
+        "symbol": "ETERNAL.NS",
+        "display_symbol": "ETERNAL",
+        "company_name": "ETERNAL Ltd",
         "sector": "Internet & E-Commerce",
         "current_price": 272.50,
         "change_pct": 1.40,

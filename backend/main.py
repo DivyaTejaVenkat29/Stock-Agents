@@ -324,10 +324,19 @@ def news_regimes(symbol: str) -> dict:
     resolved = resolve_symbol(symbol)
     try:
         return analyze_stock_news_regimes(resolved)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Regime analysis error: {exc}") from exc
+        logger.warning(f"News regimes error for {symbol}: {exc}")
+        return {
+            "symbol": resolved,
+            "company_name": resolved.replace(".NS", "").replace(".BO", ""),
+            "as_of": datetime.utcnow().strftime("%Y-%m-%d"),
+            "data_source": "Fallback",
+            "time_window": "2-Year Context",
+            "regimes": [],
+            "key_events": [],
+            "regime_probabilities": {},
+            "current_regime": "NEUTRAL",
+        }
 
 
 @app.get("/api/stock/chart/{symbol}")

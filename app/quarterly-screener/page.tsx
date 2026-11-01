@@ -86,7 +86,7 @@ const POPULAR_SEARCH_CHIPS = [
   "RELIANCE",
   "HDFCBANK",
   "SUZLON",
-  "ZOMATO",
+  "ETERNAL",
   "TRENT",
   "HAL",
   "BEL",
@@ -403,7 +403,7 @@ export default function QuarterlyScreenerPage() {
               <p className="text-xs text-muted-foreground">
                 Search <strong>ANY</strong> Indian equity (Large, Mid, or Smallcap) like{" "}
                 <code className="text-purple-300 font-mono">SUZLON</code>,{" "}
-                <code className="text-purple-300 font-mono">ZOMATO</code>,{" "}
+                <code className="text-purple-300 font-mono">ETERNAL</code>,{" "}
                 <code className="text-purple-300 font-mono">TRENT</code>, or{" "}
                 <code className="text-purple-300 font-mono">HAL</code> to generate real-time quarterly P&L, ratios, and whale alerts instantly.
               </p>
@@ -578,33 +578,30 @@ export default function QuarterlyScreenerPage() {
                 <div className="inline-flex rounded-lg border border-border bg-surface-2/70 p-0.5">
                   <button
                     onClick={() => setViewMode("grid")}
-                    className={`p-1.5 rounded-md transition-all ${
-                      viewMode === "grid"
+                    className={`p-1.5 rounded-md transition-all ${viewMode === "grid"
                         ? "bg-background text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
-                    }`}
+                      }`}
                     title="Screener.in Visual Card Grid"
                   >
                     <LayoutGrid className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => setViewMode("table")}
-                    className={`p-1.5 rounded-md transition-all ${
-                      viewMode === "table"
+                    className={`p-1.5 rounded-md transition-all ${viewMode === "table"
                         ? "bg-background text-foreground shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
-                    }`}
+                      }`}
                     title="Institutional Screener Data Table"
                   >
                     <TableIcon className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => setViewMode("audit")}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono transition-all ${
-                      viewMode === "audit"
+                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono transition-all ${viewMode === "audit"
                         ? "bg-purple-600 text-white font-bold shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
-                    }`}
+                      }`}
                     title="Piotroski 9-Factor Audit & Altman Z-Score Insolvency Radar"
                   >
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
@@ -761,9 +758,8 @@ export default function QuarterlyScreenerPage() {
                           {formatStockPrice(stock.current_price)}
                         </div>
                         <div
-                          className={`text-[11px] font-mono font-semibold flex items-center justify-end gap-0.5 ${
-                            stock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
+                          className={`text-[11px] font-mono font-semibold flex items-center justify-end gap-0.5 ${stock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
                         >
                           {stock.change_pct >= 0 ? (
                             <ArrowUpRight className="h-3 w-3" />
@@ -778,13 +774,12 @@ export default function QuarterlyScreenerPage() {
                     {/* Result Status & Whales Flow Tag */}
                     <div className="mt-3 flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
-                          isBeat
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${isBeat
                             ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                             : isMiss
-                            ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
-                            : "bg-surface-2 text-muted-foreground border-border"
-                        }`}
+                              ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
+                              : "bg-surface-2 text-muted-foreground border-border"
+                          }`}
                       >
                         {isBeat ? (
                           <CheckCircle2 className="h-3 w-3" />
@@ -816,9 +811,8 @@ export default function QuarterlyScreenerPage() {
                       <div>
                         <div className="text-[10px] font-mono text-muted-foreground">Revenue YoY</div>
                         <div
-                          className={`font-mono font-bold text-xs mt-0.5 ${
-                            q.revenue_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
+                          className={`font-mono font-bold text-xs mt-0.5 ${q.revenue_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
                         >
                           {q.revenue_yoy_pct >= 0 ? "+" : ""}
                           {q.revenue_yoy_pct}%
@@ -831,9 +825,8 @@ export default function QuarterlyScreenerPage() {
                       <div>
                         <div className="text-[10px] font-mono text-muted-foreground">PAT (Profit) YoY</div>
                         <div
-                          className={`font-mono font-bold text-xs mt-0.5 ${
-                            q.pat_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
+                          className={`font-mono font-bold text-xs mt-0.5 ${q.pat_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                            }`}
                         >
                           {q.pat_yoy_pct >= 0 ? "+" : ""}
                           {q.pat_yoy_pct}%
@@ -881,13 +874,12 @@ export default function QuarterlyScreenerPage() {
                           <div className="mt-1 flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                             <span>{stock.catalysts[0].publisher}</span>
                             <span
-                              className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${
-                                stock.catalysts[0].sentiment === "POSITIVE"
+                              className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${stock.catalysts[0].sentiment === "POSITIVE"
                                   ? "bg-emerald-500/15 text-emerald-400"
                                   : stock.catalysts[0].sentiment === "NEGATIVE"
-                                  ? "bg-rose-500/15 text-rose-400"
-                                  : "bg-surface-3 text-muted-foreground"
-                              }`}
+                                    ? "bg-rose-500/15 text-rose-400"
+                                    : "bg-surface-3 text-muted-foreground"
+                                }`}
                             >
                               {stock.catalysts[0].tag}
                             </span>
@@ -1019,9 +1011,8 @@ export default function QuarterlyScreenerPage() {
                             {formatStockPrice(stock.current_price)}
                           </div>
                           <div
-                            className={`text-[11px] font-semibold flex items-center justify-end gap-0.5 ${
-                              stock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                            }`}
+                            className={`text-[11px] font-semibold flex items-center justify-end gap-0.5 ${stock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                              }`}
                           >
                             {stock.change_pct >= 0 ? "+" : ""}
                             {stock.change_pct.toFixed(2)}%
@@ -1031,13 +1022,12 @@ export default function QuarterlyScreenerPage() {
                         <td className="py-3 px-3 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                isBeat
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${isBeat
                                   ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                                   : isMiss
-                                  ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
-                                  : "bg-surface-2 text-muted-foreground border-border"
-                              }`}
+                                    ? "bg-rose-500/15 text-rose-400 border-rose-500/30"
+                                    : "bg-surface-2 text-muted-foreground border-border"
+                                }`}
                             >
                               {q.result_status}
                             </span>
@@ -1055,9 +1045,8 @@ export default function QuarterlyScreenerPage() {
 
                         <td className="py-3 px-3 text-right">
                           <div
-                            className={`font-bold ${
-                              q.revenue_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                            }`}
+                            className={`font-bold ${q.revenue_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                              }`}
                           >
                             {q.revenue_yoy_pct >= 0 ? "+" : ""}
                             {q.revenue_yoy_pct}%
@@ -1069,9 +1058,8 @@ export default function QuarterlyScreenerPage() {
 
                         <td className="py-3 px-3 text-right">
                           <div
-                            className={`font-bold ${
-                              q.pat_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                            }`}
+                            className={`font-bold ${q.pat_yoy_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                              }`}
                           >
                             {q.pat_yoy_pct >= 0 ? "+" : ""}
                             {q.pat_yoy_pct}%
@@ -1172,9 +1160,8 @@ export default function QuarterlyScreenerPage() {
                       {formatStockPrice(selectedStock.current_price)}
                     </div>
                     <div
-                      className={`text-xs font-mono font-semibold ${
-                        selectedStock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
-                      }`}
+                      className={`text-xs font-mono font-semibold ${selectedStock.change_pct >= 0 ? "text-emerald-400" : "text-rose-400"
+                        }`}
                     >
                       {selectedStock.change_pct >= 0 ? "+" : ""}
                       {selectedStock.change_pct.toFixed(2)}% (1D)
@@ -1388,13 +1375,12 @@ export default function QuarterlyScreenerPage() {
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                                  cat.sentiment === "POSITIVE"
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${cat.sentiment === "POSITIVE"
                                     ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
                                     : cat.sentiment === "NEGATIVE"
-                                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                                    : "bg-surface-3 text-muted-foreground border border-border"
-                                }`}
+                                      ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                      : "bg-surface-3 text-muted-foreground border border-border"
+                                  }`}
                               >
                                 {cat.sentiment} ({cat.tag})
                               </span>

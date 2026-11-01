@@ -106,7 +106,7 @@ STOCK_KEYWORDS = [
     {"symbol": "DRREDDY", "name": "Dr. Reddy's Labs", "sector": "Healthcare", "keywords": ["dr reddy", "dr. reddy"]},
     {"symbol": "INDIGO", "name": "InterGlobe Aviation", "sector": "Aviation", "keywords": ["indigo", "interglobe"]},
     {"symbol": "PAYTM", "name": "One97 Communications", "sector": "Fintech", "keywords": ["paytm", "one97"]},
-    {"symbol": "ZOMATO", "name": "Zomato Ltd", "sector": "Consumer Tech", "keywords": ["zomato", "blinkit"]},
+    {"symbol": "ETERNAL", "name": "ETERNAL Ltd", "sector": "Consumer Tech", "keywords": ["ETERNAL", "blinkit"]},
     {"symbol": "BSE", "name": "BSE Limited", "sector": "Capital Markets", "keywords": ["bse limited", "bse shares"]},
     {"symbol": "COALINDIA", "name": "Coal India", "sector": "Mining & Energy", "keywords": ["coal india", "coalindia"]},
     {"symbol": "SUZLON", "name": "Suzlon Energy", "sector": "Renewables", "keywords": ["suzlon", "suzlon energy"]},

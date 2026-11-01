@@ -84,7 +84,7 @@ export const STOCK_DIRECTORY: StockDirectoryItem[] = [
   { symbol: "TORNTPHARM.NS", name: "Torrent Pharmaceuticals Ltd", sector: "Pharmaceuticals", exchange: "NSE", aliases: ["Torrent Pharma"] },
   { symbol: "TRENT.NS", name: "Trent Ltd (Westside / Zudio)", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["Trent", "Zudio", "Westside", "Star Bazaar"] },
   { symbol: "DMART.NS", name: "Avenue Supermarts Ltd (DMart)", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["DMart", "Avenue Supermarts", "Damani"] },
-  { symbol: "ETERNAL.NS", name: "Eternal Ltd (Zomato / Blinkit)", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["Zomato", "Blinkit", "Eternal", "Quick Commerce", "District", "Hyperpure"] },
+  { symbol: "ETERNAL.NS", name: "Eternal Ltd (ETERNAL / Blinkit)", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["ETERNAL", "Blinkit", "Eternal", "Quick Commerce", "District", "Hyperpure"] },
   { symbol: "NYKAA.NS", name: "FSN E-Commerce Ventures (Nykaa)", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["Nykaa", "FSN", "Beauty"] },
   { symbol: "ABFRL.NS", name: "Aditya Birla Fashion & Retail Ltd", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["ABFRL", "Pantaloons", "Peter England", "Louis Philippe"] },
   { symbol: "VMART.NS", name: "V-Mart Retail Ltd", sector: "Retail, Fashion & E-Commerce", exchange: "NSE", aliases: ["V-Mart", "VMart"] },

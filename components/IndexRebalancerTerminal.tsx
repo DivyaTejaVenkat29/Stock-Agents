@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { 
-  RefreshCw, 
-  ArrowUpRight, 
-  ArrowDownRight, 
-  ShieldAlert, 
-  CheckCircle2, 
-  Calendar, 
-  AlertTriangle, 
-  TrendingUp, 
+import {
+  RefreshCw,
+  ArrowUpRight,
+  ArrowDownRight,
+  ShieldAlert,
+  CheckCircle2,
+  Calendar,
+  AlertTriangle,
+  TrendingUp,
   TrendingDown,
   Layers,
   Sparkles,
@@ -95,7 +95,7 @@ export default function IndexRebalancerTerminal() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`http://localhost:5000/api/rebalance/audit?index=${indexId}`);
+      const res = await fetch(`/api/backend/rebalance/audit?index=${indexId}`);
       if (!res.ok) {
         throw new Error(`Server returned ${res.status}`);
       }
@@ -117,7 +117,7 @@ export default function IndexRebalancerTerminal() {
       {/* Top Banner & Index Tabs */}
       <div className="rounded-2xl border border-line bg-surface-1 p-6 shadow-xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-        
+
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-line pb-6">
           <div>
             <div className="flex items-center gap-2">
@@ -133,7 +133,7 @@ export default function IndexRebalancerTerminal() {
               Index Rebalancing & Churn Tracker
             </h1>
             <p className="text-xs text-secondary mt-1 max-w-2xl">
-              Real-time audit of semi-annual stock replacements. Non-performing & high-debt companies are ejected, 
+              Real-time audit of semi-annual stock replacements. Non-performing & high-debt companies are ejected,
               while fast-growing emerging leaders are automatically included via mathematical market-cap rules.
             </p>
           </div>
@@ -158,11 +158,10 @@ export default function IndexRebalancerTerminal() {
               <button
                 key={idx.id}
                 onClick={() => setSelectedIndex(idx.id)}
-                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                  isSelected
+                className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${isSelected
                     ? "bg-cyan-500/10 border-cyan-500/50 shadow-lg shadow-cyan-500/10"
                     : "bg-surface-2/40 border-line hover:border-line-strong hover:bg-surface-2"
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className={`font-bold ${isSelected ? "text-cyan-400" : "text-foreground"}`}>
@@ -253,7 +252,7 @@ export default function IndexRebalancerTerminal() {
 
           {/* TWO MAIN SPLIT PANELS: REMOVED vs REPLACED */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
+
             {/* 🔴 RED PANEL: EJECTED / REMOVED STOCKS */}
             <div className="rounded-2xl border border-red-500/30 bg-surface-1 p-6 space-y-4 shadow-xl">
               <div className="flex items-center justify-between border-b border-red-500/20 pb-3">
@@ -277,7 +276,7 @@ export default function IndexRebalancerTerminal() {
 
               <div className="space-y-3">
                 {auditData.removed_stocks.map((stock, idx) => (
-                  <div 
+                  <div
                     key={idx}
                     className="p-4 rounded-xl border border-red-500/20 bg-red-500/5 hover:border-red-500/40 transition-colors space-y-2"
                   >
@@ -342,7 +341,7 @@ export default function IndexRebalancerTerminal() {
 
               <div className="space-y-3">
                 {auditData.added_stocks.map((stock, idx) => (
-                  <div 
+                  <div
                     key={idx}
                     className="p-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 hover:border-emerald-500/40 transition-colors space-y-2"
                   >
@@ -388,7 +387,7 @@ export default function IndexRebalancerTerminal() {
 
           {/* LOWER SECTION: Weight Shifts & Upcoming Predictor */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            
+
             {/* Weight Shifts Table */}
             <div className="rounded-2xl border border-line bg-surface-1 p-6 space-y-4">
               <div className="flex items-center gap-2 border-b border-line pb-3">
@@ -417,11 +416,10 @@ export default function IndexRebalancerTerminal() {
                         <td className="py-2.5 text-secondary">{w.old_weight}</td>
                         <td className="py-2.5 font-bold text-foreground">{w.new_weight}</td>
                         <td className="py-2.5 text-right font-mono font-bold">
-                          <span className={`px-2 py-0.5 rounded text-[11px] ${
-                            w.direction === "UP" 
-                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30" 
+                          <span className={`px-2 py-0.5 rounded text-[11px] ${w.direction === "UP"
+                              ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
                               : "bg-red-500/15 text-red-400 border border-red-500/30"
-                          }`}>
+                            }`}>
                             {w.delta}
                           </span>
                         </td>
@@ -440,29 +438,27 @@ export default function IndexRebalancerTerminal() {
                   Upcoming Rebalance Radar (March 2027 Preview)
                 </h3>
               </div>
-              
+
               <div className="space-y-3">
                 {auditData.upcoming_watch.map((item, idx) => {
                   const isWarning = item.status.includes("WARNING");
                   return (
-                    <div 
+                    <div
                       key={idx}
-                      className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                        isWarning 
-                          ? "bg-amber-500/5 border-amber-500/20" 
+                      className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${isWarning
+                          ? "bg-amber-500/5 border-amber-500/20"
                           : "bg-cyan-500/5 border-cyan-500/20"
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="font-bold text-foreground flex items-center gap-1.5">
                           <span className="font-mono">{item.symbol}</span>
                           <span className="text-secondary font-normal">({item.name})</span>
                         </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                          isWarning 
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${isWarning
                             ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
                             : "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
-                        }`}>
+                          }`}>
                           {item.probability.replace(/_/g, " ")}
                         </span>
                       </div>
@@ -480,8 +476,8 @@ export default function IndexRebalancerTerminal() {
                   How the Algorithm Protects Your SIP:
                 </div>
                 <p>
-                  You do not need to read quarterly earnings or worry about corporate debt traps. 
-                  Every 6 months, the index committee runs this exact quantitative code, 
+                  You do not need to read quarterly earnings or worry about corporate debt traps.
+                  Every 6 months, the index committee runs this exact quantitative code,
                   automatically pruning lagging stocks and routing all ETF inflows into the highest-compounding winners.
                 </p>
               </div>

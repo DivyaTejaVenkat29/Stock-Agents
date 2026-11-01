@@ -166,10 +166,10 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
     "GAIL": {"symbol": "GAIL.NS", "name": "GAIL India", "sector": "Gas Utility"},
     "BPCL": {"symbol": "BPCL.NS", "name": "BPCL", "sector": "Oil & Gas"},
     "IOC": {"symbol": "IOC.NS", "name": "Indian Oil Corp", "sector": "Oil & Gas"},
-    "ETERNAL": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato/Blinkit)", "sector": "Consumer Tech"},
-    "ZOMATO": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato/Blinkit)", "sector": "Consumer Tech"},
-    "BLINKIT": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato/Blinkit)", "sector": "Consumer Tech"},
-    "HYPERPURE": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato/Blinkit)", "sector": "Consumer Tech"},
+    "ETERNAL": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (ETERNAL/Blinkit)", "sector": "Consumer Tech"},
+    "ETERNAL": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (ETERNAL/Blinkit)", "sector": "Consumer Tech"},
+    "BLINKIT": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (ETERNAL/Blinkit)", "sector": "Consumer Tech"},
+    "HYPERPURE": {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (ETERNAL/Blinkit)", "sector": "Consumer Tech"},
     "TRENT": {"symbol": "TRENT.NS", "name": "Trent Ltd", "sector": "Retail"},
     "JIO FINANCIAL": {"symbol": "JIOFIN.NS", "name": "Jio Financial Services", "sector": "NBFC"},
     "JIOFIN": {"symbol": "JIOFIN.NS", "name": "Jio Financial Services", "sector": "NBFC"},
@@ -208,8 +208,8 @@ INDIAN_STOCK_DIRECTORY: dict[str, dict[str, str]] = {
 TICKER_NORMALIZER_ALIASES: dict[str, str] = {
     "TATAMOTORS.NS": "TMPV.NS",
     "TATAMOTORS": "TMPV.NS",
-    "ZOMATO.NS": "ETERNAL.NS",
-    "ZOMATO": "ETERNAL.NS",
+    "ETERNAL.NS": "ETERNAL.NS",
+    "ETERNAL": "ETERNAL.NS",
 }
 
 

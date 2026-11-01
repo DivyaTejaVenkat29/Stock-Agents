@@ -87,7 +87,7 @@ NIFTY_100_COMPANIES: list[dict[str, str]] = [
     {"symbol": "COLPAL.NS", "name": "Colgate-Palmolive India", "sector": "Consumer Defensive"},
     {"symbol": "DMART.NS", "name": "Avenue Supermarts (DMart)", "sector": "Consumer Defensive"},
     {"symbol": "TRENT.NS", "name": "Trent Limited", "sector": "Consumer Defensive"},
-    {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (Zomato)", "sector": "Consumer Defensive"},
+    {"symbol": "ETERNAL.NS", "name": "Eternal Ltd (ETERNAL)", "sector": "Consumer Defensive"},
 
     # Healthcare & Pharmaceuticals (12)
     {"symbol": "SUNPHARMA.NS", "name": "Sun Pharmaceutical Ind", "sector": "Healthcare"},

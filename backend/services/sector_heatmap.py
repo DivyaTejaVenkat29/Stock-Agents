@@ -237,7 +237,7 @@ COMPANY_NAMES_CACHE: dict[str, str] = {
     "IRCTC.NS": "IRCTC (Railways)", "RVNL.NS": "Rail Vikas Nigam (RVNL)", "IRFC.NS": "Indian Railway Finance (IRFC)",
     "IRCON.NS": "Ircon International", "RAILTEL.NS": "RailTel Corp", "TITAGARH.NS": "Titagarh Rail Systems",
     "JWL.NS": "Jupiter Wagons", "BHEL.NS": "BHEL", "BEL.NS": "Bharat Electronics (BEL)",
-    "TRENT.NS": "Trent (Westside/Zudio)", "DMART.NS": "Avenue Supermarts (DMart)", "ETERNAL.NS": "Eternal (Zomato / Blinkit)",
+    "TRENT.NS": "Trent (Westside/Zudio)", "DMART.NS": "Avenue Supermarts (DMart)", "ETERNAL.NS": "Eternal (ETERNAL / Blinkit)",
     "NYKAA.NS": "Nykaa (FSN E-Commerce)", "ABFRL.NS": "Aditya Birla Fashion & Retail", "VMART.NS": "V-Mart Retail",
     "SHOPERSTOP.NS": "Shoppers Stop", "BATAINDIA.NS": "Bata India", "ADANIENT.NS": "Adani Enterprises",
     "INDHOTEL.NS": "Indian Hotels (Taj)", "DIXON.NS": "Dixon Tech", "BHARTIARTL.NS": "Bharti Airtel",

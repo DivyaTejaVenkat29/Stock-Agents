@@ -199,8 +199,8 @@ BENCHMARK_INDICES: Dict[str, Any] = {
                 "probability": "BORDERLINE_EXCLUSION"
             },
             {
-                "symbol": "ZOMATO.NS",
-                "name": "Zomato Limited",
+                "symbol": "ETERNAL.NS",
+                "name": "ETERNAL Limited",
                 "status": "INCLUSION_CANDIDATE",
                 "risk_factor": "Eligible following inclusion in F&O list and sustained positive PAT across four consecutive quarters.",
                 "probability": "VERY_HIGH_INCLUSION"

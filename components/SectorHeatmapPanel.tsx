@@ -379,8 +379,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
   const handleRemoveStock = (e: React.MouseEvent, symbol: string) => {
     e.stopPropagation();
     // Remove permanently via backend
-    removeStockFromSector(symbol, "").catch(() => {});
-    
+    removeStockFromSector(symbol, "").catch(() => { });
+
     // If it was custom added, remove from customAdded
     if (customAdded.some((s) => s.symbol === symbol)) {
       const nextAdded = customAdded.filter((s) => s.symbol !== symbol);
@@ -393,7 +393,7 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
   };
 
   const handleResetStocks = () => {
-    resetSectorStocks().catch(() => {});
+    resetSectorStocks().catch(() => { });
     setCustomRemoved([]);
     setCustomAdded([]);
     try {
@@ -459,7 +459,7 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
       }
 
       // Persist permanently in backend sector taxonomy
-      addStockToSector(cleanSym, selectedAddSector, newItem.name).catch(() => {});
+      addStockToSector(cleanSym, selectedAddSector, newItem.name).catch(() => { });
 
       // Add to custom added stocks
       const nextAdded = [...customAdded.filter((s) => s.symbol !== cleanSym), newItem];
@@ -561,7 +561,7 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
         // Refresh heatmap silently without flickering
         fetchSectorHeatmap(period)
           .then((res) => setData(res))
-          .catch(() => {});
+          .catch(() => { });
       }
     }, 45000); // 45 seconds live market polling
     return () => clearInterval(timer);
@@ -723,7 +723,7 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
       if (z < -1.5) return "bg-rose-600 border-rose-500 text-white shadow-sm";
       if (z <= -0.5) return "bg-rose-700/90 border-rose-600/80 text-rose-100";
       if (z < 0.0) return "bg-rose-950/70 border-rose-600/40 text-rose-300";
-      
+
       // If z is 0.0, fallback to changePercent
       if (st.changePercent > 0) return "bg-emerald-950/70 border-emerald-600/40 text-emerald-300";
       if (st.changePercent < 0) return "bg-rose-950/70 border-rose-600/40 text-rose-300";
@@ -779,11 +779,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setMetricMode("standardized")}
-              className={`px-2.5 py-1 rounded font-bold transition-all ${
-                metricMode === "standardized"
+              className={`px-2.5 py-1 rounded font-bold transition-all ${metricMode === "standardized"
                   ? "bg-rev text-background shadow-xs font-extrabold"
                   : "text-muted hover:text-foreground font-semibold"
-              }`}
+                }`}
               title="Standardized Price (Z-Score σ): (Price - Mean) / Std Dev"
             >
               Standardized Price (σ)
@@ -791,11 +790,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setMetricMode("percent")}
-              className={`px-2.5 py-1 rounded font-bold transition-all ${
-                metricMode === "percent"
+              className={`px-2.5 py-1 rounded font-bold transition-all ${metricMode === "percent"
                   ? "bg-rev text-background shadow-xs font-extrabold"
                   : "text-muted hover:text-foreground font-semibold"
-              }`}
+                }`}
               title="Period Return Percentage"
             >
               Return (%)
@@ -803,11 +801,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setMetricMode("normalized")}
-              className={`px-2.5 py-1 rounded font-bold transition-all ${
-                metricMode === "normalized"
+              className={`px-2.5 py-1 rounded font-bold transition-all ${metricMode === "normalized"
                   ? "bg-rev text-background shadow-xs font-extrabold"
                   : "text-muted hover:text-foreground font-semibold"
-              }`}
+                }`}
               title="Normalized Baseline Index = 100"
             >
               Base 100
@@ -823,11 +820,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                   key={p}
                   type="button"
                   onClick={() => setPeriod(p)}
-                  className={`px-3 py-1 rounded font-bold uppercase transition-all flex items-center gap-1 ${
-                    isActive
+                  className={`px-3 py-1 rounded font-bold uppercase transition-all flex items-center gap-1 ${isActive
                       ? "bg-rev text-background shadow-xs font-extrabold"
                       : "text-muted hover:text-foreground hover:bg-surface-1/50 font-semibold"
-                  }`}
+                    }`}
                 >
                   <span>{p}</span>
                   {isActive && loading && <RefreshCw className="h-3 w-3 animate-spin text-background" />}
@@ -841,9 +837,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("heatmap")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${
-                viewMode === "heatmap" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${viewMode === "heatmap" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
+                }`}
             >
               <Flame className="h-3.5 w-3.5 text-rev" />
               <span>Treemap Heatmap</span>
@@ -851,9 +846,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("standardized_chart")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${
-                viewMode === "standardized_chart" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${viewMode === "standardized_chart" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
+                }`}
               title="Standardized stock overlay chart (from plot_stocks)"
             >
               <LineChartIcon className="h-3.5 w-3.5 text-accent" />
@@ -862,9 +856,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("live_grid")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${
-                viewMode === "live_grid" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-all shrink-0 ${viewMode === "live_grid" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
+                }`}
               title="Live Real-time candle stream (from dash_apps.py)"
             >
               <Radio className="h-3.5 w-3.5 text-up animate-pulse" />
@@ -873,9 +866,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("rankings")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${
-                viewMode === "rankings" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${viewMode === "rankings" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
+                }`}
             >
               <BarChart2 className="h-3.5 w-3.5" />
               <span>Rankings</span>
@@ -883,9 +875,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("table")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${
-                viewMode === "table" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${viewMode === "table" ? "bg-surface-1 text-foreground shadow-xs" : "text-muted hover:text-foreground"
+                }`}
             >
               <Layers className="h-3.5 w-3.5" />
               <span>Table</span>
@@ -893,9 +884,8 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
             <button
               type="button"
               onClick={() => setViewMode("rrg")}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${
-                viewMode === "rrg" ? "bg-indigo-500/25 text-indigo-300 font-bold border border-indigo-500/40 shadow-xs" : "text-muted hover:text-foreground"
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all shrink-0 ${viewMode === "rrg" ? "bg-indigo-500/25 text-indigo-300 font-bold border border-indigo-500/40 shadow-xs" : "text-muted hover:text-foreground"
+                }`}
             >
               <Compass className="h-3.5 w-3.5 text-indigo-400" />
               <span>RRG Quadrants</span>
@@ -943,11 +933,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
               const top = data.sectors[0]?.sector;
               if (top) navigateToSector(top);
             }}
-            className={`group relative rounded-lg border p-3 text-left transition-all duration-200 cursor-pointer focus:outline-none hover:scale-[1.01] hover:shadow-lg ${
-              selectedSector === data.sectors[0]?.sector
+            className={`group relative rounded-lg border p-3 text-left transition-all duration-200 cursor-pointer focus:outline-none hover:scale-[1.01] hover:shadow-lg ${selectedSector === data.sectors[0]?.sector
                 ? "border-emerald-500 bg-emerald-950/30 ring-1 ring-emerald-500/50"
                 : "border-line/80 bg-surface-2/40 hover:border-emerald-500/50 hover:bg-emerald-950/20"
-            }`}
+              }`}
             title={`Click to view ${data.sectors[0]?.sector} sector`}
           >
             <div className="flex items-center justify-between text-[10px] uppercase font-sans text-muted font-medium">
@@ -974,11 +963,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
               const lagging = data.sectors[data.sectors.length - 1]?.sector;
               if (lagging) navigateToSector(lagging);
             }}
-            className={`group relative rounded-lg border p-3 text-left transition-all duration-200 cursor-pointer focus:outline-none hover:scale-[1.01] hover:shadow-lg ${
-              selectedSector === data.sectors[data.sectors.length - 1]?.sector
+            className={`group relative rounded-lg border p-3 text-left transition-all duration-200 cursor-pointer focus:outline-none hover:scale-[1.01] hover:shadow-lg ${selectedSector === data.sectors[data.sectors.length - 1]?.sector
                 ? "border-rose-500 bg-rose-950/30 ring-1 ring-rose-500/50"
                 : "border-line/80 bg-surface-2/40 hover:border-rose-500/50 hover:bg-rose-950/20"
-            }`}
+              }`}
             title={`Click to view ${data.sectors[data.sectors.length - 1]?.sector} sector`}
           >
             <div className="flex items-center justify-between text-[10px] uppercase font-sans text-muted font-medium">
@@ -1034,11 +1022,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
               <button
                 type="button"
                 onClick={() => setSelectedSector("All")}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  selectedSector === "All"
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${selectedSector === "All"
                     ? "border-accent bg-accent/20 text-accent font-bold"
                     : "border-line bg-surface-2 text-secondary hover:border-accent/40"
-                }`}
+                  }`}
               >
                 All Sectors ({filteredSectors.reduce((acc, s) => acc + s.stocks.length, 0)})
               </button>
@@ -1047,11 +1034,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                   key={sec.sector}
                   type="button"
                   onClick={() => setSelectedSector(sec.sector)}
-                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                    selectedSector === sec.sector
+                  className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${selectedSector === sec.sector
                       ? "border-accent bg-accent/20 text-accent font-bold"
                       : "border-line bg-surface-2 text-secondary hover:border-accent/40"
-                  }`}
+                    }`}
                 >
                   {sec.sector} ({sec.stocksCount})
                 </button>
@@ -1136,22 +1122,20 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                         </span>
                         {metricMode === "standardized" ? (
                           <span
-                            className={`font-bold px-2 py-0.5 rounded border text-[11px] ${
-                              (group.avgStandardizedPrice ?? 0) >= 0
+                            className={`font-bold px-2 py-0.5 rounded border text-[11px] ${(group.avgStandardizedPrice ?? 0) >= 0
                                 ? "bg-up/10 border-up/30 text-up"
                                 : "bg-down/10 border-down/30 text-down"
-                            }`}
+                              }`}
                           >
                             {(group.avgStandardizedPrice ?? 0) >= 0 ? "+" : ""}
                             {formatNumber(group.avgStandardizedPrice ?? 0, 2)}σ avg
                           </span>
                         ) : (
                           <span
-                            className={`font-bold px-2 py-0.5 rounded border text-[11px] ${
-                              isGroupPos
+                            className={`font-bold px-2 py-0.5 rounded border text-[11px] ${isGroupPos
                                 ? "bg-up/10 border-up/30 text-up"
                                 : "bg-down/10 border-down/30 text-down"
-                            }`}
+                              }`}
                           >
                             {isGroupPos ? "+" : ""}
                             {formatNumber(group.avgChangePercent, 2)}% avg
@@ -1309,11 +1293,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                         setPeriod(p);
                         loadTimeseries(activeChartSector, p);
                       }}
-                      className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all ${
-                        period === p
+                      className={`px-2 py-1 rounded text-xs font-mono font-bold transition-all ${period === p
                           ? "bg-accent text-background shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       {p.toUpperCase()}
                     </button>
@@ -1328,11 +1311,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setTimeseriesMode("standardized")}
-                  className={`rounded-md px-3 py-1 text-xs font-mono font-bold transition-all ${
-                    timeseriesMode === "standardized"
+                  className={`rounded-md px-3 py-1 text-xs font-mono font-bold transition-all ${timeseriesMode === "standardized"
                       ? "bg-indigo-600 text-white shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title="Standardized Price Z-Score (Mean=0, Std=1) matching plot_stocks"
                 >
                   σ Standardized Price
@@ -1340,22 +1322,20 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setTimeseriesMode("percent")}
-                  className={`rounded-md px-2.5 py-1 text-xs font-mono font-bold transition-all ${
-                    timeseriesMode === "percent"
+                  className={`rounded-md px-2.5 py-1 text-xs font-mono font-bold transition-all ${timeseriesMode === "percent"
                       ? "bg-accent text-background shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   % Return
                 </button>
                 <button
                   type="button"
                   onClick={() => setTimeseriesMode("price")}
-                  className={`rounded-md px-2.5 py-1 text-xs font-mono font-bold transition-all ${
-                    timeseriesMode === "price"
+                  className={`rounded-md px-2.5 py-1 text-xs font-mono font-bold transition-all ${timeseriesMode === "price"
                       ? "bg-accent text-background shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   ₹ Prices
                 </button>
@@ -1366,11 +1346,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setChartEngine("plotly")}
-                  className={`rounded px-2.5 py-1 text-xs font-mono font-bold transition-all flex items-center gap-1.5 ${
-                    chartEngine === "plotly"
+                  className={`rounded px-2.5 py-1 text-xs font-mono font-bold transition-all flex items-center gap-1.5 ${chartEngine === "plotly"
                       ? "bg-blue-600 text-white shadow-xs font-extrabold"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title="Native Plotly.js chart engine (Matching Django plot_stocks exactly)"
                 >
                   <Sparkles className="h-3 w-3" />
@@ -1379,11 +1358,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setChartEngine("recharts")}
-                  className={`rounded px-2.5 py-1 text-xs font-mono font-semibold transition-all ${
-                    chartEngine === "recharts"
+                  className={`rounded px-2.5 py-1 text-xs font-mono font-semibold transition-all ${chartEngine === "recharts"
                       ? "bg-accent text-background shadow-xs font-bold"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title="Alternative Canvas SVG renderer"
                 >
                   Canvas SVG
@@ -1395,11 +1373,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setPlotlyTheme("plotly_light")}
-                  className={`rounded px-2 py-1 text-xs font-mono font-semibold transition-all ${
-                    plotlyTheme === "plotly_light"
+                  className={`rounded px-2 py-1 text-xs font-mono font-semibold transition-all ${plotlyTheme === "plotly_light"
                       ? "bg-white text-slate-900 shadow-xs border border-slate-300"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                   title="Plotly Signature Light Theme (Matching Django plot_stocks)"
                 >
                   Plotly Light
@@ -1407,11 +1384,10 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                 <button
                   type="button"
                   onClick={() => setPlotlyTheme("terminal_dark")}
-                  className={`rounded px-2 py-1 text-xs font-mono font-semibold transition-all ${
-                    plotlyTheme === "terminal_dark"
+                  className={`rounded px-2 py-1 text-xs font-mono font-semibold transition-all ${plotlyTheme === "terminal_dark"
                       ? "bg-slate-800 text-cyan-300 shadow-xs border border-slate-700"
                       : "text-muted-foreground hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   Dark
                 </button>
@@ -1433,339 +1409,327 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
           ) : (
             <div
               id="standardized-sector-chart"
-              className={`rounded-2xl border transition-all p-5 sm:p-6 shadow-xl ${
-                plotlyTheme === "plotly_light"
+              className={`rounded-2xl border transition-all p-5 sm:p-6 shadow-xl ${plotlyTheme === "plotly_light"
                   ? "bg-white border-slate-200 text-slate-800 shadow-slate-200/50"
                   : "bg-card border-border text-foreground"
-              }`}
+                }`}
             >
               {/* Chart Title & Top-Right Tools */}
               <div className="flex items-center justify-between pb-4 border-b border-slate-200/60 dark:border-border/60">
                 <div>
-                  <h3 className={`text-base sm:text-lg font-bold tracking-tight ${
-                  plotlyTheme === "plotly_light" ? "text-slate-800 font-sans" : "text-foreground"
-                }`}>
-                  Standardized Stock Prices by Sector
-                </h3>
-                <p className={`text-xs mt-0.5 ${
-                  plotlyTheme === "plotly_light" ? "text-slate-500 font-sans" : "text-muted-foreground"
-                }`}>
-                  Normalized intraday standard deviation trajectories for {activeChartSector}
-                </p>
-              </div>
+                  <h3 className={`text-base sm:text-lg font-bold tracking-tight ${plotlyTheme === "plotly_light" ? "text-slate-800 font-sans" : "text-foreground"
+                    }`}>
+                    Standardized Stock Prices by Sector
+                  </h3>
+                  <p className={`text-xs mt-0.5 ${plotlyTheme === "plotly_light" ? "text-slate-500 font-sans" : "text-muted-foreground"
+                    }`}>
+                    Normalized intraday standard deviation trajectories for {activeChartSector}
+                  </p>
+                </div>
 
-              {/* Plotly Toolbar Icons */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => {
-                    if (!tsData) return;
-                    const next: Record<string, boolean> = {};
-                    tsData.series.forEach((s) => (next[s.symbol] = true));
-                    setSelectedTraces(next);
-                  }}
-                  className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border transition-all ${
-                    plotlyTheme === "plotly_light"
-                      ? "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
-                      : "bg-surface-2 hover:bg-surface-3 border-border text-muted-foreground"
-                  }`}
-                  title="Show all stocks"
-                >
-                  All
-                </button>
-                <button
-                  onClick={() => {
-                    if (!tsData) return;
-                    const next: Record<string, boolean> = {};
-                    const idxSym = tsData.indexSymbol || tsData.series[0]?.symbol;
-                    tsData.series.forEach((s) => (next[s.symbol] = s.symbol === idxSym));
-                    setSelectedTraces(next);
-                  }}
-                  className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border transition-all ${
-                    plotlyTheme === "plotly_light"
-                      ? "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
-                      : "bg-surface-2 hover:bg-surface-3 border-border text-muted-foreground"
-                  }`}
-                  title="Isolate index benchmark"
-                >
-                  Index Only
-                </button>
-              </div>
-            </div>
-
-            {/* Grid Layout: Chart on Left, Vertical Legend on Right */}
-            <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Left Chart Area (9 Cols) */}
-              <div className="lg:col-span-9">
-                <div
-                  className={`rounded-xl border p-3 sm:p-4 transition-all min-h-[440px] relative ${
-                    plotlyTheme === "plotly_light"
-                      ? "bg-[#ebf2f8] border-slate-200 shadow-inner"
-                      : "bg-[#0b1120] border-border"
-                  }`}
-                >
-                  {tsLoading ? (
-                    <div className="flex h-96 w-full flex-col items-center justify-center space-y-2 text-xs text-muted-foreground">
-                      <RefreshCw className="h-6 w-6 animate-spin text-indigo-500" />
-                      <span>Computing standardized Z-scores for {activeChartSector}…</span>
-                    </div>
-                  ) : timeseriesChartData.length === 0 ? (
-                    <div className="flex h-96 w-full items-center justify-center text-xs text-muted-foreground font-mono">
-                      No time-series data available for this sector range.
-                    </div>
-                  ) : (
-                    <div className="h-[430px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={timeseriesChartData}
-                          margin={{ top: 15, right: 15, left: 10, bottom: 25 }}
-                        >
-                          <CartesianGrid
-                            stroke={plotlyTheme === "plotly_light" ? "#ffffff" : "#1e293b"}
-                            strokeWidth={plotlyTheme === "plotly_light" ? 1.5 : 1}
-                            vertical={true}
-                            horizontal={true}
-                          />
-                          <XAxis
-                            dataKey="time"
-                            stroke={plotlyTheme === "plotly_light" ? "#64748b" : "#94a3b8"}
-                            fontSize={11}
-                            tickLine={false}
-                            label={{
-                              value: "Date",
-                              position: "insideBottom",
-                              offset: -15,
-                              style: {
-                                fill: plotlyTheme === "plotly_light" ? "#475569" : "#94a3b8",
-                                fontSize: 12,
-                                fontWeight: 500,
-                                fontFamily: "sans-serif",
-                              },
-                            }}
-                          />
-                          <YAxis
-                            domain={timeseriesMode === "standardized" ? [-2.5, 3.5] : ["auto", "auto"]}
-                            stroke={plotlyTheme === "plotly_light" ? "#64748b" : "#94a3b8"}
-                            fontSize={11}
-                            tickLine={false}
-                            label={{
-                              value:
-                                timeseriesMode === "standardized"
-                                  ? "Standardized Price"
-                                  : timeseriesMode === "price"
-                                  ? "Price (₹)"
-                                  : "% Return",
-                              angle: -90,
-                              position: "insideLeft",
-                              offset: -5,
-                              style: {
-                                fill: plotlyTheme === "plotly_light" ? "#475569" : "#94a3b8",
-                                fontSize: 12,
-                                fontWeight: 500,
-                                fontFamily: "sans-serif",
-                              },
-                            }}
-                            tickFormatter={(v) =>
-                              timeseriesMode === "standardized"
-                                ? `${Number(v).toFixed(0)}`
-                                : timeseriesMode === "price"
-                                ? `₹${Number(v).toFixed(0)}`
-                                : `${Number(v).toFixed(1)}%`
-                            }
-                          />
-                          <Tooltip
-                            content={({ active, payload, label }) => {
-                              if (!active || !payload || !payload.length) return null;
-                              const sortedPayload = [...payload].sort(
-                                (a, b) => (Number(b.value) || 0) - (Number(a.value) || 0)
-                              );
-
-                              return (
-                                <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-md font-mono min-w-[250px] z-50">
-                                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2 text-xs font-bold text-white">
-                                    <span className="flex items-center gap-1.5 text-cyan-400">
-                                      <Clock className="h-3.5 w-3.5" />
-                                      {label}
-                                    </span>
-                                    <span className="text-[10px] text-slate-400 uppercase font-sans">
-                                      {timeseriesMode === "standardized"
-                                        ? "Z-Score (σ)"
-                                        : timeseriesMode === "price"
-                                        ? "Price (₹)"
-                                        : "% Return"}
-                                    </span>
-                                  </div>
-
-                                  <div className="space-y-1.5 max-h-72 overflow-y-auto terminal-scroll pr-1">
-                                    {sortedPayload.map((entry: any) => {
-                                      const sym = entry.dataKey;
-                                      const s = tsData?.series.find((x) => x.symbol === sym);
-                                      const rawPrice = entry.payload?.[`${sym}_raw`];
-                                      const val = Number(entry.value);
-
-                                      return (
-                                        <div
-                                          key={sym}
-                                          className="flex items-center justify-between text-xs py-0.5 hover:bg-white/5 rounded px-1.5 transition-colors"
-                                        >
-                                          <div className="flex items-center gap-1.5 min-w-0 pr-2">
-                                            <span
-                                              className="h-2 w-2 rounded-full shrink-0"
-                                              style={{ backgroundColor: s?.color || "#38bdf8" }}
-                                            />
-                                            <span
-                                              className="font-bold truncate max-w-[130px]"
-                                              style={{ color: s?.color }}
-                                            >
-                                              {s?.legendName || sym}
-                                            </span>
-                                          </div>
-
-                                          <div className="text-right shrink-0 flex items-center gap-2">
-                                            {rawPrice !== undefined && rawPrice > 0 && (
-                                              <span className="text-white font-bold text-[11px]">
-                                                ₹{formatNumber(rawPrice, 1)}
-                                              </span>
-                                            )}
-                                            <span
-                                              className={`text-[11px] font-bold ${
-                                                val >= 0 ? "text-emerald-400" : "text-rose-400"
-                                              }`}
-                                            >
-                                              {val >= 0 ? "+" : ""}
-                                              {formatNumber(val, 2)}
-                                              {timeseriesMode === "standardized" ? "σ" : "%"}
-                                            </span>
-                                          </div>
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            }}
-                          />
-                          {timeseriesMode !== "price" && (
-                            <ReferenceLine
-                              y={0}
-                              stroke={plotlyTheme === "plotly_light" ? "#94a3b8" : "#64748b"}
-                              strokeWidth={1.5}
-                              strokeDasharray="3 3"
-                            />
-                          )}
-                          {tsData?.series.map((s) => {
-                            if (!selectedTraces[s.symbol]) return null;
-                            const isHovered = hoveredSymbol === s.symbol;
-                            return (
-                              <Line
-                                key={s.symbol}
-                                type="monotone"
-                                dataKey={s.symbol}
-                                stroke={s.color}
-                                strokeWidth={isHovered ? 4 : 2}
-                                dot={false}
-                                name={s.legendName || s.symbol}
-                                isAnimationActive={false}
-                              />
-                            );
-                          })}
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
+                {/* Plotly Toolbar Icons */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => {
+                      if (!tsData) return;
+                      const next: Record<string, boolean> = {};
+                      tsData.series.forEach((s) => (next[s.symbol] = true));
+                      setSelectedTraces(next);
+                    }}
+                    className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border transition-all ${plotlyTheme === "plotly_light"
+                        ? "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
+                        : "bg-surface-2 hover:bg-surface-3 border-border text-muted-foreground"
+                      }`}
+                    title="Show all stocks"
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!tsData) return;
+                      const next: Record<string, boolean> = {};
+                      const idxSym = tsData.indexSymbol || tsData.series[0]?.symbol;
+                      tsData.series.forEach((s) => (next[s.symbol] = s.symbol === idxSym));
+                      setSelectedTraces(next);
+                    }}
+                    className={`px-2 py-1 rounded text-[11px] font-mono font-semibold border transition-all ${plotlyTheme === "plotly_light"
+                        ? "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
+                        : "bg-surface-2 hover:bg-surface-3 border-border text-muted-foreground"
+                      }`}
+                    title="Isolate index benchmark"
+                  >
+                    Index Only
+                  </button>
                 </div>
               </div>
 
-              {/* Right Vertical Legend Stack (3 Cols) matching Plotly Screenshot */}
-              <div className="lg:col-span-3 space-y-3">
-                <div
-                  className={`rounded-xl border p-4 shadow-sm ${
-                    plotlyTheme === "plotly_light"
-                      ? "bg-slate-50 border-slate-200"
-                      : "bg-surface-1 border-border"
-                  }`}
-                >
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/70 dark:border-border/70">
-                    <span
-                      className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                        plotlyTheme === "plotly_light" ? "text-slate-700" : "text-foreground"
+              {/* Grid Layout: Chart on Left, Vertical Legend on Right */}
+              <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Left Chart Area (9 Cols) */}
+                <div className="lg:col-span-9">
+                  <div
+                    className={`rounded-xl border p-3 sm:p-4 transition-all min-h-[440px] relative ${plotlyTheme === "plotly_light"
+                        ? "bg-[#ebf2f8] border-slate-200 shadow-inner"
+                        : "bg-[#0b1120] border-border"
                       }`}
-                    >
-                      Sector Legend
-                    </span>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      Click to toggle
-                    </span>
-                  </div>
-
-                  {/* Legend Items List */}
-                  <div className="space-y-1.5 max-h-[410px] overflow-y-auto terminal-scroll pr-1 font-sans">
-                    {tsData?.series.map((s) => {
-                      const isSelected = !!selectedTraces[s.symbol];
-                      const isHovered = hoveredSymbol === s.symbol;
-                      const displayName = s.legendName || `Bank - ${s.symbol}`;
-
-                      return (
-                        <div
-                          key={s.symbol}
-                          onClick={() => {
-                            setSelectedTraces((prev) => ({
-                              ...prev,
-                              [s.symbol]: !prev[s.symbol],
-                            }));
-                          }}
-                          onDoubleClick={() => {
-                            const next: Record<string, boolean> = {};
-                            tsData.series.forEach((x) => (next[x.symbol] = x.symbol === s.symbol));
-                            setSelectedTraces(next);
-                          }}
-                          onMouseEnter={() => setHoveredSymbol(s.symbol)}
-                          onMouseLeave={() => setHoveredSymbol(null)}
-                          className={`flex items-center justify-between p-1.5 rounded-lg cursor-pointer transition-all ${
-                            isHovered
-                              ? plotlyTheme === "plotly_light"
-                                ? "bg-slate-200/80 shadow-xs"
-                                : "bg-white/10"
-                              : "hover:bg-slate-100 dark:hover:bg-surface-2/60"
-                          } ${!isSelected ? "opacity-35 line-through" : "opacity-100"}`}
-                          title="Click to toggle, Double-click to isolate"
-                        >
-                          <div className="flex items-center gap-2 min-w-0 pr-1">
-                            {/* Line Swatch matching screenshot */}
-                            <span
-                              className="h-1 w-5 rounded-full shrink-0"
-                              style={{ backgroundColor: s.color }}
+                  >
+                    {tsLoading ? (
+                      <div className="flex h-96 w-full flex-col items-center justify-center space-y-2 text-xs text-muted-foreground">
+                        <RefreshCw className="h-6 w-6 animate-spin text-indigo-500" />
+                        <span>Computing standardized Z-scores for {activeChartSector}…</span>
+                      </div>
+                    ) : timeseriesChartData.length === 0 ? (
+                      <div className="flex h-96 w-full items-center justify-center text-xs text-muted-foreground font-mono">
+                        No time-series data available for this sector range.
+                      </div>
+                    ) : (
+                      <div className="h-[430px] w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={timeseriesChartData}
+                            margin={{ top: 15, right: 15, left: 10, bottom: 25 }}
+                          >
+                            <CartesianGrid
+                              stroke={plotlyTheme === "plotly_light" ? "#ffffff" : "#1e293b"}
+                              strokeWidth={plotlyTheme === "plotly_light" ? 1.5 : 1}
+                              vertical={true}
+                              horizontal={true}
                             />
+                            <XAxis
+                              dataKey="time"
+                              stroke={plotlyTheme === "plotly_light" ? "#64748b" : "#94a3b8"}
+                              fontSize={11}
+                              tickLine={false}
+                              label={{
+                                value: "Date",
+                                position: "insideBottom",
+                                offset: -15,
+                                style: {
+                                  fill: plotlyTheme === "plotly_light" ? "#475569" : "#94a3b8",
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  fontFamily: "sans-serif",
+                                },
+                              }}
+                            />
+                            <YAxis
+                              domain={timeseriesMode === "standardized" ? [-2.5, 3.5] : ["auto", "auto"]}
+                              stroke={plotlyTheme === "plotly_light" ? "#64748b" : "#94a3b8"}
+                              fontSize={11}
+                              tickLine={false}
+                              label={{
+                                value:
+                                  timeseriesMode === "standardized"
+                                    ? "Standardized Price"
+                                    : timeseriesMode === "price"
+                                      ? "Price (₹)"
+                                      : "% Return",
+                                angle: -90,
+                                position: "insideLeft",
+                                offset: -5,
+                                style: {
+                                  fill: plotlyTheme === "plotly_light" ? "#475569" : "#94a3b8",
+                                  fontSize: 12,
+                                  fontWeight: 500,
+                                  fontFamily: "sans-serif",
+                                },
+                              }}
+                              tickFormatter={(v) =>
+                                timeseriesMode === "standardized"
+                                  ? `${Number(v).toFixed(0)}`
+                                  : timeseriesMode === "price"
+                                    ? `₹${Number(v).toFixed(0)}`
+                                    : `${Number(v).toFixed(1)}%`
+                              }
+                            />
+                            <Tooltip
+                              content={({ active, payload, label }) => {
+                                if (!active || !payload || !payload.length) return null;
+                                const sortedPayload = [...payload].sort(
+                                  (a, b) => (Number(b.value) || 0) - (Number(a.value) || 0)
+                                );
+
+                                return (
+                                  <div className="rounded-xl border border-slate-700 bg-slate-950/95 p-3 shadow-2xl backdrop-blur-md font-mono min-w-[250px] z-50">
+                                    <div className="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2 text-xs font-bold text-white">
+                                      <span className="flex items-center gap-1.5 text-cyan-400">
+                                        <Clock className="h-3.5 w-3.5" />
+                                        {label}
+                                      </span>
+                                      <span className="text-[10px] text-slate-400 uppercase font-sans">
+                                        {timeseriesMode === "standardized"
+                                          ? "Z-Score (σ)"
+                                          : timeseriesMode === "price"
+                                            ? "Price (₹)"
+                                            : "% Return"}
+                                      </span>
+                                    </div>
+
+                                    <div className="space-y-1.5 max-h-72 overflow-y-auto terminal-scroll pr-1">
+                                      {sortedPayload.map((entry: any) => {
+                                        const sym = entry.dataKey;
+                                        const s = tsData?.series.find((x) => x.symbol === sym);
+                                        const rawPrice = entry.payload?.[`${sym}_raw`];
+                                        const val = Number(entry.value);
+
+                                        return (
+                                          <div
+                                            key={sym}
+                                            className="flex items-center justify-between text-xs py-0.5 hover:bg-white/5 rounded px-1.5 transition-colors"
+                                          >
+                                            <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                                              <span
+                                                className="h-2 w-2 rounded-full shrink-0"
+                                                style={{ backgroundColor: s?.color || "#38bdf8" }}
+                                              />
+                                              <span
+                                                className="font-bold truncate max-w-[130px]"
+                                                style={{ color: s?.color }}
+                                              >
+                                                {s?.legendName || sym}
+                                              </span>
+                                            </div>
+
+                                            <div className="text-right shrink-0 flex items-center gap-2">
+                                              {rawPrice !== undefined && rawPrice > 0 && (
+                                                <span className="text-white font-bold text-[11px]">
+                                                  ₹{formatNumber(rawPrice, 1)}
+                                                </span>
+                                              )}
+                                              <span
+                                                className={`text-[11px] font-bold ${val >= 0 ? "text-emerald-400" : "text-rose-400"
+                                                  }`}
+                                              >
+                                                {val >= 0 ? "+" : ""}
+                                                {formatNumber(val, 2)}
+                                                {timeseriesMode === "standardized" ? "σ" : "%"}
+                                              </span>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              }}
+                            />
+                            {timeseriesMode !== "price" && (
+                              <ReferenceLine
+                                y={0}
+                                stroke={plotlyTheme === "plotly_light" ? "#94a3b8" : "#64748b"}
+                                strokeWidth={1.5}
+                                strokeDasharray="3 3"
+                              />
+                            )}
+                            {tsData?.series.map((s) => {
+                              if (!selectedTraces[s.symbol]) return null;
+                              const isHovered = hoveredSymbol === s.symbol;
+                              return (
+                                <Line
+                                  key={s.symbol}
+                                  type="monotone"
+                                  dataKey={s.symbol}
+                                  stroke={s.color}
+                                  strokeWidth={isHovered ? 4 : 2}
+                                  dot={false}
+                                  name={s.legendName || s.symbol}
+                                  isAnimationActive={false}
+                                />
+                              );
+                            })}
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Vertical Legend Stack (3 Cols) matching Plotly Screenshot */}
+                <div className="lg:col-span-3 space-y-3">
+                  <div
+                    className={`rounded-xl border p-4 shadow-sm ${plotlyTheme === "plotly_light"
+                        ? "bg-slate-50 border-slate-200"
+                        : "bg-surface-1 border-border"
+                      }`}
+                  >
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200/70 dark:border-border/70">
+                      <span
+                        className={`text-xs font-mono font-bold uppercase tracking-wider ${plotlyTheme === "plotly_light" ? "text-slate-700" : "text-foreground"
+                          }`}
+                      >
+                        Sector Legend
+                      </span>
+                      <span className="text-[10px] text-muted-foreground font-mono">
+                        Click to toggle
+                      </span>
+                    </div>
+
+                    {/* Legend Items List */}
+                    <div className="space-y-1.5 max-h-[410px] overflow-y-auto terminal-scroll pr-1 font-sans">
+                      {tsData?.series.map((s) => {
+                        const isSelected = !!selectedTraces[s.symbol];
+                        const isHovered = hoveredSymbol === s.symbol;
+                        const displayName = s.legendName || `Bank - ${s.symbol}`;
+
+                        return (
+                          <div
+                            key={s.symbol}
+                            onClick={() => {
+                              setSelectedTraces((prev) => ({
+                                ...prev,
+                                [s.symbol]: !prev[s.symbol],
+                              }));
+                            }}
+                            onDoubleClick={() => {
+                              const next: Record<string, boolean> = {};
+                              tsData.series.forEach((x) => (next[x.symbol] = x.symbol === s.symbol));
+                              setSelectedTraces(next);
+                            }}
+                            onMouseEnter={() => setHoveredSymbol(s.symbol)}
+                            onMouseLeave={() => setHoveredSymbol(null)}
+                            className={`flex items-center justify-between p-1.5 rounded-lg cursor-pointer transition-all ${isHovered
+                                ? plotlyTheme === "plotly_light"
+                                  ? "bg-slate-200/80 shadow-xs"
+                                  : "bg-white/10"
+                                : "hover:bg-slate-100 dark:hover:bg-surface-2/60"
+                              } ${!isSelected ? "opacity-35 line-through" : "opacity-100"}`}
+                            title="Click to toggle, Double-click to isolate"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 pr-1">
+                              {/* Line Swatch matching screenshot */}
+                              <span
+                                className="h-1 w-5 rounded-full shrink-0"
+                                style={{ backgroundColor: s.color }}
+                              />
+                              <span
+                                className={`text-xs font-medium truncate ${plotlyTheme === "plotly_light"
+                                    ? "text-slate-800"
+                                    : "text-foreground"
+                                  }`}
+                              >
+                                {displayName}
+                              </span>
+                            </div>
+
+                            {/* Quick return pill */}
                             <span
-                              className={`text-xs font-medium truncate ${
-                                plotlyTheme === "plotly_light"
-                                  ? "text-slate-800"
-                                  : "text-foreground"
-                              }`}
+                              className={`text-[10px] font-mono font-bold shrink-0 ${s.currentReturn >= 0 ? "text-emerald-500" : "text-rose-500"
+                                }`}
                             >
-                              {displayName}
+                              {s.currentReturn >= 0 ? "+" : ""}
+                              {formatNumber(s.currentReturn, 1)}%
                             </span>
                           </div>
-
-                          {/* Quick return pill */}
-                          <span
-                            className={`text-[10px] font-mono font-bold shrink-0 ${
-                              s.currentReturn >= 0 ? "text-emerald-500" : "text-rose-500"
-                            }`}
-                          >
-                            {s.currentReturn >= 0 ? "+" : ""}
-                            {formatNumber(s.currentReturn, 1)}%
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
-      </div>
-    )}
+          )}
+        </div>
+      )}
 
       {/* VIEW 3: Real-Time Live Market Grid (from dash_apps.py) */}
       {viewMode === "live_grid" && (
@@ -2078,7 +2042,7 @@ export default function SectorHeatmapPanel({ onSelectStock }: SectorHeatmapPanel
                       setAddSearchQuery(e.target.value);
                       setSelectedDirectoryItem(null);
                     }}
-                    placeholder="e.g. Tata Power, Zomato, Kaynes, PIDILITIND.NS…"
+                    placeholder="e.g. Tata Power, ETERNAL, Kaynes, PIDILITIND.NS…"
                     className="h-9 w-full rounded-md border border-input bg-surface-2 pl-9 pr-3 text-xs font-mono text-foreground placeholder:text-muted-foreground focus:border-rev focus:outline-none"
                   />
                 </div>

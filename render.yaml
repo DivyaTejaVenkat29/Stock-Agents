@@ -11,7 +11,7 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
       - key: PYTHONPATH
-        value: .
+        value: .:backend
       - key: CORS_ORIGINS
         value: "*"
       - key: DB_TYPE

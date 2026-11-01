@@ -57,7 +57,7 @@ WATCHLIST_STOCKS = [
     {"symbol": "HAL.NS", "name": "Hindustan Aeronautics Ltd", "sector": "Defence & Aerospace", "cap": "Large Cap"},
     {"symbol": "BHEL.NS", "name": "Bharat Heavy Electricals", "sector": "Capital Goods", "cap": "Mid Cap"},
     {"symbol": "DLF.NS", "name": "DLF Ltd", "sector": "Real Estate", "cap": "Large Cap"},
-    {"symbol": "ZOMATO.NS", "name": "Zomato Ltd (Blinkit)", "sector": "Consumer Tech", "cap": "Large Cap"},
+    {"symbol": "ETERNAL.NS", "name": "ETERNAL Ltd (Blinkit)", "sector": "Consumer Tech", "cap": "Large Cap"},
     {"symbol": "^NSEI", "name": "NIFTY 50 Benchmark", "sector": "Index Benchmark", "cap": "Benchmark Index"},
     {"symbol": "^NSEBANK", "name": "BANK NIFTY Benchmark", "sector": "Banking Index", "cap": "Benchmark Index"},
 ]
