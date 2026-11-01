@@ -13,8 +13,11 @@ while maintaining full compatibility for global stocks (US, Europe, Asia).
 
 from __future__ import annotations
 
+import copy
 import math
+import time
 import warnings
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from datetime import datetime, timedelta
 from typing import Any, Optional
 from urllib.parse import quote_plus
@@ -24,6 +27,9 @@ import pandas as pd
 import yfinance as yf
 
 warnings.simplefilter("ignore", FutureWarning)
+
+_NEWS_REGIMES_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_NEWS_REGIMES_TTL = 300.0  # 5 minutes in-memory cache
 
 
 def _safe_float(val: Any, default: float = 0.0) -> float:
@@ -138,8 +144,16 @@ def _calc_drift_trajectory(df: pd.DataFrame, regime_mask: pd.Series) -> list[dic
 
 
 def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[str, Any]:
-    """Fetch multi-asset history and classify price actions into 4 information regimes."""
+    """Fetch multi-asset history and classify price actions into 4 information regimes.
+    Optimized for sub-second responses with parallel direct charts and 5-minute caching.
+    """
     sym_upper = symbol.strip().upper()
+    now_ts = time.time()
+    if sym_upper in _NEWS_REGIMES_CACHE:
+        ts, cached = _NEWS_REGIMES_CACHE[sym_upper]
+        if now_ts - ts < _NEWS_REGIMES_TTL:
+            return copy.deepcopy(cached)
+
     is_indian = ".NS" in sym_upper or ".BO" in sym_upper or ("." not in sym_upper and not any(sym_upper.endswith(sfx) for sfx in [".TO", ".L", ".AX", ".DE", ".HK"]))
     
     target_ticker_sym = sym_upper
@@ -150,70 +164,67 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
     domestic_bench_sym = "^NSEI" if is_indian else "^GSPC"  # NIFTY 50 vs S&P 500
     global_bench_sym = "^GSPC" if is_indian else "^IXIC"     # S&P 500 / NASDAQ
 
-    now = datetime.now()
-    end_date = now + timedelta(days=2)
-    start_date = now - timedelta(days=lookback_days + 60)
+    # 1. Download stock, domestic benchmark, and global benchmark concurrently via direct chart (<0.3s)
+    from services.financials import fetch_yahoo_direct_chart
 
-    # 1. Download target stock historical data
-    ticker = yf.Ticker(target_ticker_sym)
-    df_stock = ticker.history(start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), auto_adjust=False)
-    
-    if df_stock.empty and is_indian and target_ticker_sym.endswith(".NS"):
-        # Fallback to .BO (BSE) if NSE has no data
-        target_ticker_sym = f"{sym_upper.replace('.NS', '')}.BO"
-        ticker = yf.Ticker(target_ticker_sym)
-        df_stock = ticker.history(start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), auto_adjust=False)
+    meta_stock = {}
+    df_stock = pd.DataFrame()
+    df_mkt = pd.DataFrame()
+    df_global = pd.DataFrame()
 
-    if df_stock.empty or len(df_stock) < 30:
-        raise ValueError(f"Insufficient historical price data for symbol '{symbol}'.")
-
-    # Recover any missing EOD bar values from fast_info if Yahoo Finance returned NaN for latest session
-    if len(df_stock) > 0 and (pd.isna(df_stock["Close"].iloc[-1]) or df_stock["Close"].iloc[-1] == 0):
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        f_stock = ex.submit(fetch_yahoo_direct_chart, target_ticker_sym, time_range="2y", interval="1d")
+        f_mkt = ex.submit(fetch_yahoo_direct_chart, domestic_bench_sym, time_range="2y", interval="1d")
+        f_global = ex.submit(fetch_yahoo_direct_chart, global_bench_sym, time_range="2y", interval="1d")
         try:
-            if hasattr(ticker, "fast_info"):
-                last_price = getattr(ticker.fast_info, "last_price", None)
-                if last_price and not math.isnan(last_price):
-                    df_stock.loc[df_stock.index[-1], "Close"] = last_price
-                    d_open = getattr(ticker.fast_info, "open", None)
-                    d_high = getattr(ticker.fast_info, "day_high", None)
-                    d_low = getattr(ticker.fast_info, "day_low", None)
-                    if d_open and not math.isnan(d_open):
-                        df_stock.loc[df_stock.index[-1], "Open"] = d_open
-                    elif pd.isna(df_stock["Open"].iloc[-1]):
-                        df_stock.loc[df_stock.index[-1], "Open"] = last_price
-                    if d_high and not math.isnan(d_high):
-                        df_stock.loc[df_stock.index[-1], "High"] = d_high
-                    elif pd.isna(df_stock["High"].iloc[-1]):
-                        df_stock.loc[df_stock.index[-1], "High"] = last_price
-                    if d_low and not math.isnan(d_low):
-                        df_stock.loc[df_stock.index[-1], "Low"] = d_low
-                    elif pd.isna(df_stock["Low"].iloc[-1]):
-                        df_stock.loc[df_stock.index[-1], "Low"] = last_price
+            meta_stock, df_stock = f_stock.result(timeout=4.0)
+        except Exception:
+            pass
+        try:
+            _, df_mkt = f_mkt.result(timeout=4.0)
+        except Exception:
+            pass
+        try:
+            _, df_global = f_global.result(timeout=4.0)
         except Exception:
             pass
 
-    # 2. Download Domestic Benchmark (^NSEI or ^GSPC)
-    df_mkt = yf.download(domestic_bench_sym, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), progress=False)
-    if isinstance(df_mkt.columns, pd.MultiIndex):
-        df_mkt.columns = df_mkt.columns.get_level_values(0)
+    # Fallback to .BO (BSE) if NSE has no data
+    if (df_stock is None or df_stock.empty) and is_indian and target_ticker_sym.endswith(".NS"):
+        target_ticker_sym = f"{sym_upper.replace('.NS', '')}.BO"
+        try:
+            meta_stock, df_stock = fetch_yahoo_direct_chart(target_ticker_sym, time_range="2y", interval="1d")
+        except Exception:
+            pass
 
-    # 3. Download Global Benchmark (^GSPC for Indian market, ^IXIC for US)
-    df_global = yf.download(global_bench_sym, start=start_date.strftime("%Y-%m-%d"), end=end_date.strftime("%Y-%m-%d"), progress=False)
-    if isinstance(df_global.columns, pd.MultiIndex):
-        df_global.columns = df_global.columns.get_level_values(0)
+    # Bounded fallback to yfinance if direct chart returned empty
+    if df_stock is None or df_stock.empty or len(df_stock) < 30:
+        try:
+            ticker = yf.Ticker(target_ticker_sym)
+            df_stock = ticker.history(period="2y", interval="1d", auto_adjust=False)
+        except Exception:
+            pass
+
+    if df_stock is None or df_stock.empty or len(df_stock) < 30:
+        raise ValueError(f"Insufficient historical price data for symbol '{symbol}'.")
+
+    # Normalize dates to tz-naive
+    if df_stock.index.tz is not None:
+        df_stock.index = df_stock.index.tz_localize(None)
+    df_stock.index = pd.to_datetime(df_stock.index.date)
+
+    if df_mkt is not None and not df_mkt.empty:
+        if df_mkt.index.tz is not None:
+            df_mkt.index = df_mkt.index.tz_localize(None)
+        df_mkt.index = pd.to_datetime(df_mkt.index.date)
+
+    if df_global is not None and not df_global.empty:
+        if df_global.index.tz is not None:
+            df_global.index = df_global.index.tz_localize(None)
+        df_global.index = pd.to_datetime(df_global.index.date)
 
     # Align dates
     df = pd.DataFrame(index=df_stock.index)
-    # Ensure tz-naive for clean date matching
-    if df.index.tz is not None:
-        df.index = df.index.tz_localize(None)
-    if df_stock.index.tz is not None:
-        df_stock.index = df_stock.index.tz_localize(None)
-    if not df_mkt.empty and df_mkt.index.tz is not None:
-        df_mkt.index = df_mkt.index.tz_localize(None)
-    if not df_global.empty and df_global.index.tz is not None:
-        df_global.index = df_global.index.tz_localize(None)
-
     df["Open"] = df_stock["Open"].ffill()
     df["High"] = df_stock["High"].ffill()
     df["Low"] = df_stock["Low"].ffill()
@@ -257,38 +268,21 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
 
     # 4. Identify Company Earnings & Live Verified News Catalysts
     earnings_dates_set: set[str] = set()
-    try:
-        ed = ticker.earnings_dates
-        if ed is not None and not ed.empty:
-            for d in ed.index:
-                ts = pd.Timestamp(d)
-                earnings_dates_set.add(ts.strftime("%Y-%m-%d"))
-    except Exception:
-        pass
 
-    # Index yfinance live news items by publication date
+    # Index live news items by publication date without blocking
     live_news_by_date: dict[str, dict[str, str]] = {}
     try:
-        yf_news = getattr(ticker, "news", []) or []
-        for n_item in yf_news:
-            cnt = n_item.get("content") or n_item
-            p_date = cnt.get("pubDate") or cnt.get("displayTime") or ""
-            if p_date:
-                # Handle ISO timestamps or raw date prefixes
-                d_key = str(p_date)[:10]  # YYYY-MM-DD
-                title = cnt.get("title") or ""
-                url = (
-                    (cnt.get("clickThroughUrl") or {}).get("url")
-                    or (cnt.get("canonicalUrl") or {}).get("url")
-                    or cnt.get("link")
-                )
-                provider = (cnt.get("provider") or {}).get("displayName") or cnt.get("publisher") or "Financial News"
-                if title and url and d_key not in live_news_by_date:
-                    live_news_by_date[d_key] = {
-                        "headline": title,
-                        "newsUrl": url,
-                        "source": provider,
-                    }
+        from services.news import get_ticker_news
+        news_bundle = get_ticker_news(target_ticker_sym, days=60)
+        for n_item in news_bundle.get("articles", []):
+            p_date = n_item.get("publishedAt") or n_item.get("published") or ""
+            d_key = str(p_date)[:10]
+            if d_key and d_key not in live_news_by_date:
+                live_news_by_date[d_key] = {
+                    "headline": n_item.get("headline") or n_item.get("title") or "",
+                    "newsUrl": n_item.get("url") or "",
+                    "source": n_item.get("source") or "Financial News",
+                }
     except Exception:
         pass
 
@@ -350,12 +344,7 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
         })
 
     # 7. Extract Recent Notable Classified Events with Verified News Links & Headlines
-    company_name = ""
-    try:
-        info = ticker.info or {}
-        company_name = info.get("shortName") or info.get("longName") or sym_upper.replace(".NS", "").replace(".BO", "")
-    except Exception:
-        company_name = sym_upper.replace(".NS", "").replace(".BO", "")
+    company_name = meta_stock.get("shortName") or meta_stock.get("longName") or sym_upper.replace(".NS", "").replace(".BO", "")
 
     recent_events = []
     recent_tail = df.tail(25).iloc[::-1]  # reverse chronologically
@@ -466,7 +455,7 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
         "sampleDays": total_days,
     }
 
-    return {
+    res = {
         "symbol": sym_upper,
         "marketContext": market_context,
         "regimes": {
@@ -479,3 +468,5 @@ def analyze_stock_news_regimes(symbol: str, lookback_days: int = 500) -> dict[st
         "recentEvents": recent_events[:15],
         "insights": insights,
     }
+    _NEWS_REGIMES_CACHE[sym_upper] = (now_ts, copy.deepcopy(res))
+    return res

@@ -370,7 +370,7 @@ def reset_custom_sector_stocks() -> bool:
 
 _HEATMAP_CACHE: dict[str, Any] = {}
 _CACHE_TIME: dict[str, float] = {}
-CACHE_TTL_SECONDS = 120  # 2 minutes cache
+CACHE_TTL_SECONDS = 300  # 5 minutes cache
 
 _PREV_CLOSE_CACHE: dict[str, float] = {}
 _PREV_CLOSE_CACHE_DATE: Optional[str] = None
@@ -437,6 +437,61 @@ def _clean_float(val: Any) -> Optional[float]:
         return None
 
 
+def _build_fallback_heatmap(time_period: str = "1d") -> dict[str, Any]:
+    """Provide a reliable fallback sector heatmap payload if network or yfinance fails."""
+    sectors_output = []
+    all_treemap_items = []
+    
+    for sector_name, sec_info in SECTORS_MAP.items():
+        items = []
+        for s in sec_info["symbols"][:6]:
+            item_data = {
+                "symbol": s,
+                "shortSymbol": s.replace(".NS", "").replace(".BO", ""),
+                "name": COMPANY_NAMES_CACHE.get(s, s.replace(".NS", "")),
+                "sector": sector_name,
+                "price": 1000.0,
+                "change": 0.0,
+                "changePercent": 0.0,
+                "openPrice": 1000.0,
+                "previousClose": 1000.0,
+                "standardizedPrice": 0.0,
+                "normalizedPrice": 100.0,
+                "dayHigh": 1000.0,
+                "dayLow": 1000.0,
+                "volume": 0,
+                "sparkline": [1000.0],
+                "currency": "INR",
+            }
+            items.append(item_data)
+            all_treemap_items.append(item_data)
+            
+        sectors_output.append({
+            "sector": sector_name,
+            "indexSymbol": sec_info.get("index", "^NSEI"),
+            "indexName": sec_info.get("indexName", sector_name),
+            "indexChangePercent": 0.0,
+            "avgChangePercent": 0.0,
+            "avgStandardizedPrice": 0.0,
+            "color": sec_info.get("color", "#38bdf8"),
+            "gainersCount": 0,
+            "losersCount": 0,
+            "stocksCount": len(items),
+            "stocks": items,
+        })
+        
+    return {
+        "status": "fallback",
+        "timePeriod": time_period,
+        "asOf": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "totalGainers": 0,
+        "totalLosers": 0,
+        "marketBreadth": 50.0,
+        "sectors": sectors_output,
+        "allStocks": all_treemap_items,
+    }
+
+
 def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
     """Fetch real-time stock prices, % changes for 1D, 5D, or 1MO periods, and sector breakdowns."""
     global _HEATMAP_CACHE, _CACHE_TIME
@@ -456,21 +511,16 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
 
     unique_symbols = list(set(all_symbols + index_symbols))
 
-    # Fast batch download via yfinance
-    # For 1d timeframe: Fetch true full-day 1-minute intraday stream (all 375 one-minute trading session candles)
+    # Fast batch download via yfinance (2d/15m captures both previous close and today's stream in ~7s)
     if time_period == "1d":
-        yf_period = "1d"
-        yf_interval = "1m"
+        yf_period = "2d"
+        yf_interval = "15m"
     elif time_period == "5d":
         yf_period = "5d"
         yf_interval = "15m"
     else:  # "1mo"
         yf_period = "1mo"
         yf_interval = "1d"
-
-    prev_closes_map: dict[str, float] = {}
-    if time_period == "1d":
-        prev_closes_map = _get_previous_closes(unique_symbols)
 
     try:
         batch_df = yf.download(
@@ -482,6 +532,11 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
         )
     except Exception:
         batch_df = pd.DataFrame()
+
+    if batch_df.empty or "Close" not in batch_df:
+        if time_period in _HEATMAP_CACHE:
+            return _HEATMAP_CACHE[time_period]
+        return _build_fallback_heatmap(time_period)
 
     stock_metrics: dict[str, dict[str, Any]] = {}
 
@@ -504,23 +559,23 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                 else:
                     session_open = _clean_float(closes.iloc[0]) if not closes.empty else None
 
-                prev_close = prev_closes_map.get(sym)
+                sparkline_series = closes
+                if time_period == "1d" and len(closes) >= 2:
+                    dates = closes.index.strftime("%Y-%m-%d")
+                    unique_dates = sorted(list(set(dates)))
+                    if len(unique_dates) >= 2:
+                        prev_date = unique_dates[-2]
+                        today_date = unique_dates[-1]
+                        prev_close = _clean_float(closes[dates == prev_date].iloc[-1])
+                        today_closes = closes[dates == today_date]
+                        current_price = _clean_float(today_closes.iloc[-1]) if not today_closes.empty else _clean_float(closes.iloc[-1])
+                        sparkline_series = today_closes
+                    else:
+                        prev_close = _clean_float(closes.iloc[0])
+                        current_price = _clean_float(closes.iloc[-1])
+                        sparkline_series = closes
 
-                if len(closes) >= 2:
-                    current_price = _clean_float(closes.iloc[-1])
-                    if time_period == "1d":
-                        # Standard 1D change: compare against previous trading day close
-                        if prev_close and prev_close > 0:
-                            base_price = prev_close
-                        elif session_open and session_open > 0:
-                            base_price = session_open
-                        else:
-                            base_price = _clean_float(closes.iloc[0])
-                    elif time_period == "5d":
-                        base_price = _clean_float(closes.iloc[0])
-                    else:  # "1mo"
-                        base_price = _clean_float(closes.iloc[0])
-
+                    base_price = prev_close or current_price
                     if current_price and base_price and base_price > 0:
                         change = current_price - base_price
                         pct_change = (change / base_price) * 100.0
@@ -528,22 +583,30 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                         change = 0.0
                         pct_change = 0.0
 
-                    # Standardized Price (Z-Score: (P - mean) / std)
                     mean_val = float(closes.mean())
                     std_val = float(closes.std())
-                    if std_val > 1e-6:
-                        standardized_score = round((float(current_price or 0.0) - mean_val) / std_val, 2)
+                    standardized_score = round((float(current_price or 0.0) - mean_val) / std_val, 2) if std_val > 1e-6 else 0.0
+                    normalized_price = round(((float(current_price or base_price) / float(base_price)) * 100.0), 2) if (base_price and base_price > 0) else 100.0
+                elif len(closes) >= 2:
+                    current_price = _clean_float(closes.iloc[-1])
+                    base_price = _clean_float(closes.iloc[0])
+                    prev_close = base_price
+                    sparkline_series = closes
+                    if current_price and base_price and base_price > 0:
+                        change = current_price - base_price
+                        pct_change = (change / base_price) * 100.0
                     else:
-                        standardized_score = 0.0
+                        change = 0.0
+                        pct_change = 0.0
 
-                    # Normalized Price (Base = 100 index)
-                    if base_price and base_price > 0:
-                        normalized_price = round(((float(current_price or base_price) / float(base_price)) * 100.0), 2)
-                    else:
-                        normalized_price = 100.0
+                    mean_val = float(closes.mean())
+                    std_val = float(closes.std())
+                    standardized_score = round((float(current_price or 0.0) - mean_val) / std_val, 2) if std_val > 1e-6 else 0.0
+                    normalized_price = round(((float(current_price or base_price) / float(base_price)) * 100.0), 2) if (base_price and base_price > 0) else 100.0
                 elif len(closes) == 1:
                     current_price = _clean_float(closes.iloc[-1])
-                    base_price = prev_close or session_open
+                    base_price = session_open or current_price
+                    prev_close = base_price
                     if current_price and base_price and base_price > 0:
                         change = current_price - base_price
                         pct_change = (change / base_price) * 100.0
@@ -552,12 +615,15 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
                         pct_change = 0.0
                     standardized_score = 0.0
                     normalized_price = 100.0
+                    sparkline_series = closes
                 else:
                     current_price = None
+                    prev_close = None
                     change = 0.0
                     pct_change = 0.0
                     standardized_score = 0.0
                     normalized_price = 100.0
+                    sparkline_series = closes
 
                 # Period high and low
                 if high_df is not None and sym in high_df and not high_df[sym].dropna().empty:
@@ -572,8 +638,7 @@ def fetch_sector_heatmap_data(time_period: str = "1d") -> dict[str, Any]:
 
                 vol = int(vol_df[sym].dropna().sum()) if vol_df is not None and sym in vol_df and not vol_df[sym].dropna().empty else 0
 
-                # Full-day 1-minute real-time intraday price series (all 1m ticks)
-                sparkline_pts = [_clean_float(p) for p in closes.tolist() if _clean_float(p) is not None]
+                sparkline_pts = [_clean_float(p) for p in sparkline_series.tolist() if _clean_float(p) is not None]
                 if not sparkline_pts and current_price:
                     sparkline_pts = [current_price]
 

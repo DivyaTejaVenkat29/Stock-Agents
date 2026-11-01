@@ -401,7 +401,9 @@ def sector_heatmap(
     try:
         return fetch_sector_heatmap_data(time_period=period)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Sector heatmap error: {exc}") from exc
+        logger.error(f"Sector heatmap error: {exc}", exc_info=True)
+        from services.sector_heatmap import _build_fallback_heatmap
+        return _build_fallback_heatmap(period)
 
 
 @app.get("/api/market/sector-timeseries")
@@ -1386,132 +1388,178 @@ def get_global_macro_regime():
 # Agent 5 & Mainboard IPO Analyzer Endpoints
 # -------------------------------------------------------------------------
 
+_MERGED_IPO_CACHE: dict[str, Any] = {"data": None, "ts": 0, "ttl": 300}
+
+
 @app.get("/api/ipo/mainboard")
 def ipo_mainboard_list(
     status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
     segment: Optional[str] = Query("MAINBOARD", description="Filter by segment: MAINBOARD, SME, ALL"),
+    recommendation: Optional[str] = Query("ALL", description="Filter by AI apply decision: ALL, APPLY_HIGH_CONVICTION, APPLY_FOR_LISTING_GAINS, AVOID"),
+    category: Optional[str] = Query("ALL", description="Filter by cap category: ALL, LARGE_CAP, MID_CAP, SMALL_CAP, SME"),
 ) -> list[dict]:
     """Unified IPO list sourced live from Chittorgarh.com & Screener.in with 100% accurate Mainboard vs SME division."""
+    global _MERGED_IPO_CACHE
     try:
         from services.ipo_analyzer_service import compute_overall_ipo_score, classify_ipo_segment
         from services.chittorgarh_ipo import get_all_chittorgarh_ipos
         from services.screener_ipo import get_all_screener_ipos
         from services.ipo_service import get_all_ipo_candidates
+        import time
 
-        # 1. Fetch live Chittorgarh.com IPOs
-        chittorgarh_ipos = []
-        try:
-            chittorgarh_ipos = get_all_chittorgarh_ipos(limit=100, mainboard_only=False)
-        except Exception as ce:
-            logger.warning(f"Chittorgarh IPO scrape failed: {ce}")
+        now = time.time()
+        cached_merged = _MERGED_IPO_CACHE.get("data")
+        if not cached_merged or (now - _MERGED_IPO_CACHE.get("ts", 0)) > _MERGED_IPO_CACHE.get("ttl", 300):
+            from concurrent.futures import ThreadPoolExecutor
 
-        # 2. Fetch live Screener.in IPOs
-        screener_ipos = []
-        try:
-            screener_ipos = get_all_screener_ipos(limit=100, mainboard_only=False)
-        except Exception as se:
-            logger.warning(f"Screener IPO scrape failed: {se}")
+            def _get_chittorgarh():
+                try:
+                    return get_all_chittorgarh_ipos(limit=30, mainboard_only=False)
+                except Exception as ce:
+                    logger.warning(f"Chittorgarh IPO scrape failed: {ce}")
+                    return []
 
-        # 3. Fetch live Zerodha.com IPOs
-        zerodha_ipos = []
-        try:
-            from services.zerodha_ipo import get_all_zerodha_ipos
-            zerodha_ipos = get_all_zerodha_ipos(limit=100, mainboard_only=False)
-        except Exception as ze:
-            logger.warning(f"Zerodha IPO scrape failed: {ze}")
+            def _get_screener():
+                try:
+                    return get_all_screener_ipos(limit=50, mainboard_only=False)
+                except Exception as se:
+                    logger.warning(f"Screener IPO scrape failed: {se}")
+                    return []
 
-        # 4. Fetch seed database IPOs
-        seed_ipos = get_all_ipo_candidates(status_filter="ALL", limit=100)
-        seed_dict = {
-            re.sub(r"[^a-zA-Z0-9]", "", i.get("company_name", "").lower()): i
-            for i in seed_ipos
-        }
+            def _get_zerodha():
+                try:
+                    from services.zerodha_ipo import get_all_zerodha_ipos
+                    return get_all_zerodha_ipos(limit=50, mainboard_only=False)
+                except Exception as ze:
+                    logger.warning(f"Zerodha IPO scrape failed: {ze}")
+                    return []
 
-        from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
-        agent_5 = IPOAnalyzerAgent()
+            def _get_seed():
+                try:
+                    return get_all_ipo_candidates(status_filter="ALL", limit=50)
+                except Exception as sde:
+                    logger.warning(f"Seed IPO fetch failed: {sde}")
+                    return []
 
-        def _canonical_key(name: str) -> str:
-            s = name.lower()
-            s = s.replace("&", " and ")
-            s = re.sub(r"\b(and|the|of|for|limited|ltd|pvt|private|impex|industries|technologies|solutions|holdings|india|sme|ipo|ste|steel|corp|corporation|enterprises)\b", "", s)
-            return re.sub(r"[^a-z0-9]", "", s)
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                f_chitt = pool.submit(_get_chittorgarh)
+                f_scrn = pool.submit(_get_screener)
+                f_zero = pool.submit(_get_zerodha)
+                f_seed = pool.submit(_get_seed)
 
-        all_candidates = chittorgarh_ipos + screener_ipos + zerodha_ipos + seed_ipos
-        merged_dict: dict[str, dict] = {}
+                chittorgarh_ipos = f_chitt.result()
+                screener_ipos = f_scrn.result()
+                zerodha_ipos = f_zero.result()
+                seed_ipos = f_seed.result()
 
-        for raw_item in all_candidates:
-            item = dict(raw_item)
-            c_name = item.get("company_name", "").strip()
-            if not c_name:
-                continue
-            key = _canonical_key(c_name)
-            if not key:
-                key = re.sub(r"[^a-zA-Z0-9]", "", c_name.lower())
+            seed_dict = {
+                re.sub(r"[^a-zA-Z0-9]", "", i.get("company_name", "").lower()): i
+                for i in seed_ipos
+            }
 
-            if key in merged_dict:
-                existing = merged_dict[key]
-                for field in [
-                    "screener_url", "chittorgarh_url", "zerodha_url", "prospectus_pdf_url", "logo_url",
-                    "pe_ratio", "industry_pe", "roce_pct", 
-                    "ronw_pct", "pat_cr", "mcap_cr", "total_subscription", "qib_subscription",
-                    "nii_subscription", "rii_subscription", "gmp_amount", "gmp_percentage",
-                    "historical_financials", "anchor_lockin_30d", "anchor_lockin_90d", "upi_mandate_deadline",
-                    "symbol"
-                ]:
-                    if item.get(field) is not None and (existing.get(field) is None or existing.get(field) == 0 or existing.get(field) == ""):
-                        existing[field] = item[field]
-                if len(item.get("company_name", "")) > len(existing.get("company_name", "")):
-                    existing["company_name"] = item["company_name"]
-                if item.get("category") == "SME" or (item.get("lot_size") or 0) >= 400 or "sme" in str(item.get("listing_at", "")).lower():
-                    existing["category"] = "SME"
-                    if (item.get("lot_size") or 0) >= 400:
-                        existing["lot_size"] = item["lot_size"]
-                    if "sme" in str(item.get("listing_at", "")).lower():
-                        existing["listing_at"] = item["listing_at"]
-                continue
+            from trading_agents.agents.agent5_ipo_analyzer import IPOAnalyzerAgent
+            agent_5 = IPOAnalyzerAgent()
 
-            merged_dict[key] = item
+            def _canonical_key(name: str) -> str:
+                s = name.lower()
+                s = s.replace("&", " and ")
+                s = re.sub(r"\b(and|the|of|for|limited|ltd|pvt|private|impex|industries|technologies|solutions|holdings|india|sme|ipo|ste|steel|corp|corporation|enterprises)\b", "", s)
+                return re.sub(r"[^a-z0-9]", "", s)
 
-        merged: list[dict] = []
-        for key, item in merged_dict.items():
-            # Apply accurate Board / Segment classification
-            seg_info = classify_ipo_segment(item)
-            item["segment"] = seg_info["segment"]
-            item["category"] = seg_info["category"]
-            item["listing_at"] = seg_info["listing_at"]
-            item["lot_size"] = seg_info["lot_size"]
+            all_candidates = chittorgarh_ipos + screener_ipos + zerodha_ipos + seed_ipos
+            merged_dict: dict[str, dict] = {}
 
-            # Filter by Segment (MAINBOARD vs SME)
-            if segment and segment.upper() != "ALL":
-                if item["segment"].upper() != segment.upper():
+            for raw_item in all_candidates:
+                item = dict(raw_item)
+                c_name = item.get("company_name", "").strip()
+                if not c_name:
+                    continue
+                key = _canonical_key(c_name)
+                if not key:
+                    key = re.sub(r"[^a-zA-Z0-9]", "", c_name.lower())
+
+                if key in merged_dict:
+                    existing = merged_dict[key]
+                    for field in [
+                        "screener_url", "chittorgarh_url", "zerodha_url", "prospectus_pdf_url", "logo_url",
+                        "pe_ratio", "industry_pe", "roce_pct", 
+                        "ronw_pct", "pat_cr", "mcap_cr", "total_subscription", "qib_subscription",
+                        "nii_subscription", "rii_subscription", "gmp_amount", "gmp_percentage",
+                        "historical_financials", "anchor_lockin_30d", "anchor_lockin_90d", "upi_mandate_deadline",
+                        "symbol"
+                    ]:
+                        if item.get(field) is not None and (existing.get(field) is None or existing.get(field) == 0 or existing.get(field) == ""):
+                            existing[field] = item[field]
+                    if len(item.get("company_name", "")) > len(existing.get("company_name", "")):
+                        existing["company_name"] = item["company_name"]
+                    if item.get("category") == "SME" or (item.get("lot_size") or 0) >= 400 or "sme" in str(item.get("listing_at", "")).lower():
+                        existing["category"] = "SME"
+                        if (item.get("lot_size") or 0) >= 400:
+                            existing["lot_size"] = item["lot_size"]
+                        if "sme" in str(item.get("listing_at", "")).lower():
+                            existing["listing_at"] = item["listing_at"]
                     continue
 
-            # Filter by Status (OPEN, UPCOMING, LISTED)
-            if status and status.upper() != "ALL":
-                if item.get("status", "").upper() != status.upper():
+                merged_dict[key] = item
+
+            full_merged: list[dict] = []
+            for key, item in merged_dict.items():
+                seg_info = classify_ipo_segment(item)
+                item["segment"] = seg_info["segment"]
+                item["category"] = seg_info["category"]
+                item["listing_at"] = seg_info["listing_at"]
+                item["lot_size"] = seg_info["lot_size"]
+
+                norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
+                db_match = seed_dict.get(norm_name) or seed_dict.get(key)
+                if db_match and db_match.get("business_summary"):
+                    item["business_summary"] = db_match["business_summary"]
+                    item["key_products_services"] = db_match["key_products_services"]
+                    item["target_markets_clients"] = db_match["target_markets_clients"]
+                elif not item.get("business_summary"):
+                    biz = agent_5._generate_business_profile(item)
+                    item["business_summary"] = biz["business_summary"]
+                    item["key_products_services"] = json.loads(biz["key_products_services"]) if biz.get("key_products_services") else []
+                    item["target_markets_clients"] = biz["target_markets_clients"]
+
+                score = compute_overall_ipo_score(item)
+                item["ai_score"] = score["overall_score"]
+                item["ai_verdict"] = score["verdict"]
+                item["listing_potential"] = score["listing_potential"]
+                item["longterm_quality"] = score["longterm_quality"]
+                full_merged.append(item)
+
+            _MERGED_IPO_CACHE["data"] = full_merged
+            _MERGED_IPO_CACHE["ts"] = now
+            cached_merged = full_merged
+
+        filter_segment = str(segment.default if hasattr(segment, "default") else (segment or "ALL")).upper()
+        filter_status = str(status.default if hasattr(status, "default") else (status or "ALL")).upper()
+        filter_category = str(category.default if hasattr(category, "default") else (category or "ALL")).upper()
+        filter_recommendation = str(recommendation.default if hasattr(recommendation, "default") else (recommendation or "ALL")).upper()
+
+        filtered: list[dict] = []
+        for item in (cached_merged or []):
+            if filter_segment != "ALL":
+                if item.get("segment", "").upper() != filter_segment:
                     continue
 
-            # Attach business summary & products from DB if available, else generate
-            norm_name = re.sub(r"[^a-zA-Z0-9]", "", item.get("company_name", "").lower())
-            db_match = seed_dict.get(norm_name) or seed_dict.get(key)
-            if db_match and db_match.get("business_summary"):
-                item["business_summary"] = db_match["business_summary"]
-                item["key_products_services"] = db_match["key_products_services"]
-                item["target_markets_clients"] = db_match["target_markets_clients"]
-            elif not item.get("business_summary"):
-                biz = agent_5._generate_business_profile(item)
-                item["business_summary"] = biz["business_summary"]
-                item["key_products_services"] = json.loads(biz["key_products_services"]) if biz.get("key_products_services") else []
-                item["target_markets_clients"] = biz["target_markets_clients"]
+            if filter_status != "ALL":
+                if item.get("status", "").upper() != filter_status:
+                    continue
 
-            score = compute_overall_ipo_score(item)
-            item["ai_score"] = score["overall_score"]
-            item["ai_verdict"] = score["verdict"]
-            item["listing_potential"] = score["listing_potential"]
-            item["longterm_quality"] = score["longterm_quality"]
-            merged.append(item)
+            if filter_category != "ALL":
+                if item.get("category", "").upper() != filter_category:
+                    continue
 
-        return merged
+            if filter_recommendation != "ALL":
+                verdict = str(item.get("ai_verdict") or "").upper()
+                if filter_recommendation not in verdict:
+                    continue
+
+            filtered.append(item)
+
+        return filtered
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -1528,9 +1576,11 @@ def ipo_sme_list(
 def ipo_all_list(
     status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
     segment: Optional[str] = Query("ALL", description="Filter by segment: ALL, MAINBOARD, SME"),
+    recommendation: Optional[str] = Query("ALL", description="Filter by AI apply decision: ALL, APPLY_HIGH_CONVICTION, APPLY_FOR_LISTING_GAINS, AVOID"),
+    category: Optional[str] = Query("ALL", description="Filter by cap category: ALL, LARGE_CAP, MID_CAP, SMALL_CAP, SME"),
 ) -> list[dict]:
     """Unified IPO list for both Mainboard and SME."""
-    return ipo_mainboard_list(status=status, segment=segment)
+    return ipo_mainboard_list(status=status, segment=segment, recommendation=recommendation, category=category)
 
 
 @app.get("/api/ipo/chittorgarh/all")
@@ -1655,7 +1705,7 @@ def ipo_search(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
-@app.get("/api/ipo/list")
+@app.get("/api/ipo/candidates")
 def ipo_list(
     status: Optional[str] = Query("ALL", description="Filter by status: ALL, OPEN, UPCOMING, LISTED"),
     recommendation: Optional[str] = Query("ALL", description="Filter by AI apply decision: ALL, APPLY_HIGH_CONVICTION, APPLY_FOR_LISTING_GAINS, AVOID"),

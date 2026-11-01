@@ -32,6 +32,7 @@ def get_engine():
                 pool_recycle=3600,
                 pool_pre_ping=True,
                 echo=False,
+                connect_args={"connect_timeout": 2},
             )
             # Test connection
             with engine.connect() as conn:
@@ -78,7 +79,7 @@ def _ensure_mysql_database_exists():
     """Ensure the target MySQL database exists on the server."""
     pwd_part = f":{CONFIG.mysql_password}" if CONFIG.mysql_password else ""
     server_url = f"mysql+pymysql://{CONFIG.mysql_user}{pwd_part}@{CONFIG.mysql_host}:{CONFIG.mysql_port}/?charset=utf8mb4"
-    server_engine = create_engine(server_url, isolation_level="AUTOCOMMIT")
+    server_engine = create_engine(server_url, isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 2})
     with server_engine.connect() as conn:
         conn.execute(
             text(f"CREATE DATABASE IF NOT EXISTS `{CONFIG.mysql_database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")

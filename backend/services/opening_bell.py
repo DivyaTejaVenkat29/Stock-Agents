@@ -200,47 +200,51 @@ def _fetch_global_benchmarks() -> Dict[str, Any]:
         "macro": [],
     }
 
-    sym_str = " ".join(GLOBAL_TICKERS.keys())
+    from concurrent.futures import ThreadPoolExecutor
+    from services.financials import fetch_yahoo_direct_chart
+
+    def _fetch_single_benchmark(item_tuple):
+        sym, meta = item_tuple
+        price = 0.0
+        change = 0.0
+        change_pct = 0.0
+        try:
+            yahoo_meta, _ = fetch_yahoo_direct_chart(sym, time_range="5d", interval="1d")
+            if yahoo_meta:
+                curr = yahoo_meta.get("regularMarketPrice") or yahoo_meta.get("chartPreviousClose") or 0.0
+                prev = yahoo_meta.get("chartPreviousClose") or curr
+                if curr and not (math.isnan(curr) or math.isinf(curr)):
+                    price = round(curr, 2)
+                chg_pct = yahoo_meta.get("regularMarketChangePercent")
+                if chg_pct is not None and not (math.isnan(chg_pct) or math.isinf(chg_pct)):
+                    change_pct = round(chg_pct, 2)
+                    if prev:
+                        change = round(curr - prev, 2)
+        except Exception:
+            pass
+
+        return {
+            "symbol": sym,
+            "name": meta["name"],
+            "price": price,
+            "change": change,
+            "change_pct": change_pct,
+            "flag": meta.get("flag", "🌐"),
+            "unit": meta.get("unit", ""),
+            "region": meta.get("region"),
+        }
+
     try:
-        tickers = yf.Tickers(sym_str)
-        for sym, meta in GLOBAL_TICKERS.items():
-            price = 0.0
-            change = 0.0
-            change_pct = 0.0
-            try:
-                t = tickers.tickers.get(sym)
-                if t:
-                    hist = t.history(period="2d")
-                    if len(hist) >= 2:
-                        prev = float(hist["Close"].iloc[-2])
-                        curr = float(hist["Close"].iloc[-1])
-                        if not (math.isnan(curr) or math.isinf(curr)):
-                            price = round(curr, 2)
-                        if not (math.isnan(curr) or math.isinf(curr) or math.isnan(prev) or math.isinf(prev) or prev == 0):
-                            change = round(curr - prev, 2)
-                            change_pct = round(((curr - prev) / prev) * 100.0, 2)
-                    elif len(hist) == 1:
-                        val = float(hist["Close"].iloc[-1])
-                        if not (math.isnan(val) or math.isinf(val)):
-                            price = round(val, 2)
-            except Exception as e:
-                logger.debug("Failed fetching %s: %s", sym, e)
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            benchmark_items = list(ex.map(_fetch_single_benchmark, GLOBAL_TICKERS.items()))
 
-            item = {
-                "symbol": sym,
-                "name": meta["name"],
-                "price": price,
-                "change": change,
-                "change_pct": change_pct,
-                "flag": meta.get("flag", "🌐"),
-                "unit": meta.get("unit", ""),
-            }
-
-            if meta.get("region") == "US":
+        for item in benchmark_items:
+            reg = item.pop("region", None)
+            if reg == "US":
                 results["us"].append(item)
-            elif meta.get("region") in ("UK", "Europe"):
+            elif reg in ("UK", "Europe"):
                 results["uk_europe"].append(item)
-            elif meta.get("region") == "Asia":
+            elif reg == "Asia":
                 results["asia"].append(item)
             else:
                 results["macro"].append(item)
@@ -521,7 +525,7 @@ def _parse_icici_direct_report() -> Dict[str, Any]:
     try:
         if PdfReader is None:
             raise ImportError("pypdf is not installed")
-        r = requests.get(pdf_url, headers=headers, timeout=14)
+        r = requests.get(pdf_url, headers=headers, timeout=3.5)
         if r.status_code == 200 and r.content:
             reader = PdfReader(io.BytesIO(r.content))
             p1_clean = " ".join((reader.pages[0].extract_text() or "").split())

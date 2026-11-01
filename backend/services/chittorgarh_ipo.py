@@ -118,33 +118,34 @@ def _infer_sector(name: str) -> str:
 
 
 def discover_chittorgarh_ipo_urls(session: Optional[requests.Session] = None) -> list[str]:
-    """Discover all live Chittorgarh IPO detail links across reports and dashboards."""
+    """Discover all live Chittorgarh IPO detail links across reports and dashboards concurrently."""
+    from concurrent.futures import ThreadPoolExecutor
+
     if session is None:
         session = _get_session()
 
     urls_to_scan = [
         "https://www.chittorgarh.com/report/ipo-in-india-list-main-board-sme/84/",
-        "https://www.chittorgarh.com/report/mainboard-ipo-in-india-list/84/",
-        "https://www.chittorgarh.com/report/sme-ipo-in-india-list/85/",
-        "https://www.chittorgarh.com/ipo/",
         "https://www.chittorgarh.com/ipo/ipo_dashboard.asp",
     ]
 
     discovered: set[str] = set()
-    for u in urls_to_scan:
+
+    def _fetch_page(u: str) -> list[str]:
         try:
-            r = session.get(u, timeout=12)
+            r = session.get(u, timeout=4)
             if r.status_code == 200:
-                # Absolute links
                 found_abs = re.findall(r'href="(https://www\.chittorgarh\.com/ipo/[a-zA-Z0-9\-_]+/\d+/)"', r.text)
-                for link in found_abs:
-                    discovered.add(link)
-                # Relative links
                 found_rel = re.findall(r'href="(/ipo/[a-zA-Z0-9\-_]+/\d+/)"', r.text)
-                for rel in found_rel:
-                    discovered.add(f"https://www.chittorgarh.com{rel}")
+                return found_abs + [f"https://www.chittorgarh.com{rel}" for rel in found_rel]
         except Exception as exc:
             logger.warning(f"Error discovering Chittorgarh links from {u}: {exc}")
+        return []
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        for link_list in executor.map(_fetch_page, urls_to_scan):
+            for link in link_list:
+                discovered.add(link)
 
     logger.info(f"🌐 [Chittorgarh] Discovered {len(discovered)} unique IPO links.")
     return sorted(list(discovered))
@@ -162,7 +163,7 @@ def scrape_chittorgarh_gmp(slug_or_url: str, session: Optional[requests.Session]
     
     endpoint = f"https://www.investorgain.com/chr-gmp/{m.group(1)}"
     try:
-        r = session.get(endpoint, timeout=8)
+        r = session.get(endpoint, timeout=2.5)
         if r.status_code == 200:
             est_match = re.search(r"estimated listing price of\s*₹?\s*(\d+(?:\.\d+)?)", r.text, re.IGNORECASE)
             if est_match:
@@ -179,7 +180,7 @@ def scrape_single_chittorgarh_ipo(url: str, session: Optional[requests.Session] 
         session = _get_session()
 
     try:
-        r = session.get(url, timeout=12)
+        r = session.get(url, timeout=3.5)
         if r.status_code != 200:
             logger.warning(f"Chittorgarh {url} returned HTTP {r.status_code}")
             return None
@@ -527,8 +528,8 @@ def scrape_single_chittorgarh_ipo(url: str, session: Optional[requests.Session] 
 
 
 
-def get_all_chittorgarh_ipos(limit: int = 100, mainboard_only: bool = False, force_refresh: bool = False) -> list[dict[str, Any]]:
-    """Fetch all standardized real IPOs scraped live from Chittorgarh.com."""
+def get_all_chittorgarh_ipos(limit: int = 35, mainboard_only: bool = False, force_refresh: bool = False) -> list[dict[str, Any]]:
+    """Fetch all standardized real IPOs scraped live from Chittorgarh.com concurrently."""
     global _CACHE
     now = time.time()
 
@@ -542,16 +543,26 @@ def get_all_chittorgarh_ipos(limit: int = 100, mainboard_only: bool = False, for
     session = _get_session()
     links = discover_chittorgarh_ipo_urls(session)
 
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
     scraped_records: list[dict[str, Any]] = []
-    for link in links[:limit]:
-        record = scrape_single_chittorgarh_ipo(link, session)
-        if record:
-            scraped_records.append(record)
-            _CACHE["by_id"][record["id"]] = record
-            norm_slug = re.sub(r"[^a-zA-Z0-9]", "", record["company_name"].lower())
-            _CACHE["by_slug"][norm_slug] = record
+    target_links = links[:limit]
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        future_to_link = {executor.submit(scrape_single_chittorgarh_ipo, link, session): link for link in target_links}
+        for future in as_completed(future_to_link):
+            try:
+                record = future.result()
+                if record:
+                    scraped_records.append(record)
+                    _CACHE["by_id"][record["id"]] = record
+                    norm_slug = re.sub(r"[^a-zA-Z0-9]", "", record["company_name"].lower())
+                    _CACHE["by_slug"][norm_slug] = record
+            except Exception as e:
+                logger.warning(f"Error scraping {future_to_link[future]}: {e}")
 
     if scraped_records:
+        scraped_records.sort(key=lambda x: str(x.get("open_date") or "9999-99-99"), reverse=True)
         _CACHE["chittorgarh_ipos"] = scraped_records
         _CACHE["chittorgarh_ts"] = now
         logger.info(f"✅ [Chittorgarh Service] Cached {len(scraped_records)} live IPOs.")

@@ -69,7 +69,8 @@ export default function NewsRegimesPage() {
       if (regRes.status === "fulfilled") {
         setRegimesData(regRes.value);
       } else {
-        setError("Failed to fetch news regime analytics.");
+        const reason = (regRes.reason as any)?.message || "Failed to fetch news regime analytics.";
+        setError(reason);
       }
 
       if (stockRes.status === "fulfilled") {

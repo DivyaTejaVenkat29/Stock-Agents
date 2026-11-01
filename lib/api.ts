@@ -22,11 +22,18 @@ const BASE = "/api/backend";
 
 async function getJson<T>(path: string): Promise<T> {
   let res: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000); // 15-second client timeout
   try {
-    res = await fetch(`${BASE}${path}`, { cache: "no-store" });
+    res = await fetch(`${BASE}${path}`, { cache: "no-store", signal: controller.signal });
   } catch (netErr: any) {
+    if (netErr?.name === "AbortError") {
+      throw new Error("Data retrieval timed out. Service is temporarily busy; please retry.");
+    }
     // If backend is restarting or temporarily uncontactable
     throw new Error(netErr?.message || "Backend service currently reconnecting. Please retry in a few seconds.");
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!res.ok) {

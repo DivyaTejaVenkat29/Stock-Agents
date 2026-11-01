@@ -642,13 +642,32 @@ def get_stock_quarterly_screener_details(symbol: str, fetch_live: bool = False) 
     return res_dict
 
 
+_QUARTERLY_SCREENER_CACHE: dict[str, Any] = {
+    "data": None,
+    "timestamp": 0.0,
+}
+_SCREENER_CACHE_TTL = 300.0  # 5 minutes in-memory cache
+
+
 def get_all_quarterly_screener_stocks(limit: int = 200) -> dict[str, Any]:
     """Instantly retrieve full screened list of all 170+ stocks from Sector Heatmap with live current market prices."""
-    # 1. Fetch live market prices from sector heatmap batch engine
+    global _QUARTERLY_SCREENER_CACHE
+    now = time.time()
+    if _QUARTERLY_SCREENER_CACHE["data"] and (now - _QUARTERLY_SCREENER_CACHE["timestamp"]) < _SCREENER_CACHE_TTL:
+        cached = _QUARTERLY_SCREENER_CACHE["data"]
+        return {
+            "stocks": cached["stocks"][:limit],
+            "total_count": len(cached["stocks"][:limit]),
+            "sectors": cached["sectors"],
+            "summary": cached["summary"],
+            "cached_at": _QUARTERLY_SCREENER_CACHE["timestamp"],
+        }
+
+    # 1. Fetch live market prices from warm sector heatmap cache without triggering a blocking 170-ticker yfinance download
     live_price_map: dict[str, tuple[float, float, Optional[float], Optional[float]]] = {}
     try:
-        from services.sector_heatmap import fetch_sector_heatmap_data
-        live_heatmap = fetch_sector_heatmap_data("1d")
+        from services.sector_heatmap import _HEATMAP_CACHE
+        live_heatmap = _HEATMAP_CACHE.get("1d")
         if live_heatmap and "sectors" in live_heatmap:
             for sec in live_heatmap["sectors"]:
                 for st in sec.get("stocks", []):
@@ -735,10 +754,13 @@ def get_all_quarterly_screener_stocks(limit: int = 200) -> dict[str, Any]:
         "top_performing_sector": "Automobile & Auto Parts",
     }
 
-    return {
+    res = {
         "stocks": stocks[:limit],
         "total_count": len(stocks[:limit]),
         "sectors": sectors,
         "summary": summary,
-        "cached_at": time.time(),
+        "cached_at": now,
     }
+    _QUARTERLY_SCREENER_CACHE["data"] = res
+    _QUARTERLY_SCREENER_CACHE["timestamp"] = now
+    return res

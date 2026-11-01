@@ -24,9 +24,20 @@ REPORTS_DIR = BASE_DIR / "reports"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _detect_default_db_type() -> str:
+    # Explicit DB_TYPE env var takes precedence
+    explicit = os.getenv("DB_TYPE")
+    if explicit:
+        return explicit.strip().lower()
+    # On Render/cloud or when MYSQL_HOST is not explicitly configured, default to fast & robust SQLite
+    if os.getenv("RENDER") or os.getenv("PORT") or os.getenv("MYSQL_HOST") is None:
+        return "sqlite"
+    return "mysql"
+
+
 class TradingConfig(BaseModel):
     # Database Settings (MySQL vs SQLite)
-    db_type: str = Field(default_factory=lambda: os.getenv("DB_TYPE", "mysql").lower(), description="Database dialect: 'mysql' or 'sqlite'")
+    db_type: str = Field(default_factory=_detect_default_db_type, description="Database dialect: 'mysql' or 'sqlite'")
     mysql_host: str = Field(default_factory=lambda: os.getenv("MYSQL_HOST", "localhost"))
     mysql_port: int = Field(default_factory=lambda: int(os.getenv("MYSQL_PORT", "3306")))
     mysql_user: str = Field(default_factory=lambda: os.getenv("MYSQL_USER", "root"))
