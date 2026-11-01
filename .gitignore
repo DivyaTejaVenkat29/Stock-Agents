@@ -51,9 +51,11 @@ backend/.venv/
 *.db-shm
 *.db-wal
 *.gguf
+*.joblib
+trading_agents/models/*.joblib
 trading_agents/fine_tuned_trading_llm_merged.Q4_K_M.gguf
-trading_agents/models/
 .claude/
 scratch/
 backend/jio_sms_config.json
+
 

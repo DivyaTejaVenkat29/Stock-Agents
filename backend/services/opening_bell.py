@@ -19,7 +19,11 @@ from typing import Any, Dict, List, Optional
 import feedparser
 import requests
 import yfinance as yf
-from pypdf import PdfReader
+try:
+    from pypdf import PdfReader
+except ImportError:
+    PdfReader = None  # type: ignore
+
 
 logger = logging.getLogger("backend.services.opening_bell")
 
@@ -515,6 +519,8 @@ def _parse_icici_direct_report() -> Dict[str, Any]:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
     try:
+        if PdfReader is None:
+            raise ImportError("pypdf is not installed")
         r = requests.get(pdf_url, headers=headers, timeout=14)
         if r.status_code == 200 and r.content:
             reader = PdfReader(io.BytesIO(r.content))

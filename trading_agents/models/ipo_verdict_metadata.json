@@ -1,0 +1,247 @@
+{
+  "model_type": "RandomForest + GradientBoosting IPO Ensemble",
+  "last_trained_at": "2026-10-30T11:00:01.422569",
+  "total_samples": 116,
+  "cross_val_accuracy_pct": 88.91,
+  "overall_accuracy_pct": 99.14,
+  "directional_win_rate_pct": 100.0,
+  "portfolio_return_pct": 25.88,
+  "cumulative_pnl_inr": 310594.5,
+  "gmp_calibration_metrics": {
+    "mean_absolute_error_pct": 8.76,
+    "root_mean_squared_error_pct": 15.52,
+    "correlation_coefficient_r": 0.823,
+    "accuracy_within_5pct_rate": 53.4,
+    "accuracy_within_10pct_rate": 55.2,
+    "accuracy_within_15pct_rate": 56.9,
+    "overestimation_rate_pct": 7.8,
+    "underestimation_rate_pct": 38.8,
+    "total_ipos_audited": 116
+  },
+  "verdict_stats": {
+    "SUBSCRIBE": {
+      "total": 16,
+      "correct_profitable": 16,
+      "avg_gain": 57.75,
+      "win_rate_pct": 100.0
+    },
+    "LISTING_GAINS_ONLY": {
+      "total": 64,
+      "correct_profitable": 64,
+      "avg_gain": 17.92,
+      "win_rate_pct": 100.0
+    },
+    "SUBSCRIBE_WITH_CAUTION": {
+      "total": 36,
+      "correct": 0,
+      "avg_gain": 1.52,
+      "win_rate_pct": 75.0
+    },
+    "AVOID": {
+      "total": 0,
+      "correct_loss_prevented": 0,
+      "avg_drawdown_prevented": 0.0,
+      "avg_gain": 0.0,
+      "win_rate_pct": 100.0
+    }
+  },
+  "feature_importance": [
+    {
+      "feature": "gmp_percentage",
+      "importance_pct": 15.83
+    },
+    {
+      "feature": "nii_subscription",
+      "importance_pct": 12.9
+    },
+    {
+      "feature": "total_subscription",
+      "importance_pct": 10.95
+    },
+    {
+      "feature": "revenue_growth_pct",
+      "importance_pct": 10.22
+    },
+    {
+      "feature": "rii_subscription",
+      "importance_pct": 9.81
+    },
+    {
+      "feature": "industry_pe",
+      "importance_pct": 8.56
+    },
+    {
+      "feature": "ofs_ratio",
+      "importance_pct": 6.98
+    },
+    {
+      "feature": "issue_size_cr",
+      "importance_pct": 4.23
+    },
+    {
+      "feature": "qib_subscription",
+      "importance_pct": 4.15
+    },
+    {
+      "feature": "ronw_pct",
+      "importance_pct": 3.55
+    },
+    {
+      "feature": "roce_pct",
+      "importance_pct": 3.45
+    },
+    {
+      "feature": "profit_margin_pct",
+      "importance_pct": 2.84
+    },
+    {
+      "feature": "pe_ratio",
+      "importance_pct": 1.97
+    },
+    {
+      "feature": "pe_vs_industry_discount",
+      "importance_pct": 1.77
+    },
+    {
+      "feature": "promoter_holding_post_pct",
+      "importance_pct": 1.36
+    },
+    {
+      "feature": "debt_to_equity",
+      "importance_pct": 0.97
+    },
+    {
+      "feature": "is_sme",
+      "importance_pct": 0.45
+    }
+  ],
+  "top_drivers": [
+    "gmp_percentage",
+    "nii_subscription",
+    "total_subscription",
+    "revenue_growth_pct",
+    "rii_subscription"
+  ],
+  "sample_records": [
+    {
+      "company_name": "Bajaj Housing Finance Ltd",
+      "sector": "Housing Finance / NBFC",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 111.43,
+      "gmp_pct": 111.4,
+      "total_subscription": 63.6
+    },
+    {
+      "company_name": "Jio Platforms Ltd",
+      "sector": "Industrial Manufacturing",
+      "optimal_verdict": "SUBSCRIBE_WITH_CAUTION",
+      "actual_listing_gain_pct": 0.0,
+      "gmp_pct": 0.0,
+      "total_subscription": 0.0
+    },
+    {
+      "company_name": "NTPC Green Energy Ltd",
+      "sector": "Renewable Energy / Solar",
+      "optimal_verdict": "LISTING_GAINS_ONLY",
+      "actual_listing_gain_pct": 17.13,
+      "gmp_pct": 17.1,
+      "total_subscription": 2.5
+    },
+    {
+      "company_name": "Hyundai Motor India Ltd",
+      "sector": "Automobiles / Passenger Vehicles",
+      "optimal_verdict": "SUBSCRIBE_WITH_CAUTION",
+      "actual_listing_gain_pct": 2.3,
+      "gmp_pct": 2.3,
+      "total_subscription": 2.3
+    },
+    {
+      "company_name": "Swiggy Ltd",
+      "sector": "Foodtech & Quick Commerce",
+      "optimal_verdict": "SUBSCRIBE_WITH_CAUTION",
+      "actual_listing_gain_pct": 5.64,
+      "gmp_pct": 5.6,
+      "total_subscription": 3.6
+    },
+    {
+      "company_name": "Hexaware Technologies Ltd",
+      "sector": "IT Services & Cloud Solutions",
+      "optimal_verdict": "LISTING_GAINS_ONLY",
+      "actual_listing_gain_pct": 13.29,
+      "gmp_pct": 13.3,
+      "total_subscription": 8.1
+    },
+    {
+      "company_name": "Premier Energies Ltd",
+      "sector": "Solar Cell & Module Manufacturing",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 91.11,
+      "gmp_pct": 91.1,
+      "total_subscription": 74.4
+    },
+    {
+      "company_name": "Tata Capital Ltd",
+      "sector": "Financial Services & Wealth Management",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 25.0,
+      "gmp_pct": 25.0,
+      "total_subscription": 19.4
+    },
+    {
+      "company_name": "Waaree Energies Ltd",
+      "sector": "Solar Energy Equipment",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 103.13,
+      "gmp_pct": 103.1,
+      "total_subscription": 76.3
+    },
+    {
+      "company_name": "Ola Electric Mobility Ltd",
+      "sector": "Electric Vehicles & Mobility",
+      "optimal_verdict": "LISTING_GAINS_ONLY",
+      "actual_listing_gain_pct": 19.74,
+      "gmp_pct": 19.7,
+      "total_subscription": 4.3
+    },
+    {
+      "company_name": "Ather Energy Ltd",
+      "sector": "EV Two-Wheelers & Battery Tech",
+      "optimal_verdict": "LISTING_GAINS_ONLY",
+      "actual_listing_gain_pct": 19.7,
+      "gmp_pct": 19.7,
+      "total_subscription": 6.5
+    },
+    {
+      "company_name": "Brainbees Solutions Ltd (FirstCry)",
+      "sector": "E-Commerce & Retail",
+      "optimal_verdict": "LISTING_GAINS_ONLY",
+      "actual_listing_gain_pct": 17.63,
+      "gmp_pct": 17.6,
+      "total_subscription": 12.2
+    },
+    {
+      "company_name": "Northern Arc Capital Ltd",
+      "sector": "Financial Services & Diversified NBFC",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 48.67,
+      "gmp_pct": 48.7,
+      "total_subscription": 110.9
+    },
+    {
+      "company_name": "KRN Heat Exchangers Ltd",
+      "sector": "HVAC Equipment & Manufacturing",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 122.73,
+      "gmp_pct": 122.7,
+      "total_subscription": 214.4
+    },
+    {
+      "company_name": "Manba Finance Ltd",
+      "sector": "Two-Wheeler & Auto NBFC",
+      "optimal_verdict": "SUBSCRIBE",
+      "actual_listing_gain_pct": 50.0,
+      "gmp_pct": 50.0,
+      "total_subscription": 224.1
+    }
+  ]
+}

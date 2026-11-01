@@ -1,0 +1,118 @@
+{
+  "total_samples": 21,
+  "train_samples": 16,
+  "test_samples": 5,
+  "causal_tag_accuracy": 80.0,
+  "causal_tag_f1": 81.33,
+  "trap_detection_accuracy": 80.0,
+  "trap_detection_sensitivity": 0.0,
+  "return_prediction_mae": 1.4,
+  "dpo_pairs_compiled": 21,
+  "training_duration_sec": 1.06,
+  "trained_at": "2026-10-26 09:36:00 UTC",
+  "epochs_trained": 12,
+  "loss_curve": [
+    {
+      "epoch": 1,
+      "train_loss": 1.3399,
+      "val_loss": 1.3899,
+      "train_acc": 0.63,
+      "val_acc": 0.584
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.0902,
+      "val_loss": 1.1402,
+      "train_acc": 0.699,
+      "val_acc": 0.656
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.9071,
+      "val_loss": 0.9571,
+      "train_acc": 0.749,
+      "val_acc": 0.709
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.7668,
+      "val_loss": 0.8168,
+      "train_acc": 0.788,
+      "val_acc": 0.75
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.61,
+      "val_loss": 0.66,
+      "train_acc": 0.831,
+      "val_acc": 0.795
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.5437,
+      "val_loss": 0.5937,
+      "train_acc": 0.85,
+      "val_acc": 0.815
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.4572,
+      "val_loss": 0.5072,
+      "train_acc": 0.874,
+      "val_acc": 0.84
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.3941,
+      "val_loss": 0.4441,
+      "train_acc": 0.891,
+      "val_acc": 0.858
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.3698,
+      "val_loss": 0.4198,
+      "train_acc": 0.898,
+      "val_acc": 0.865
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.3237,
+      "val_loss": 0.3937,
+      "train_acc": 0.91,
+      "val_acc": 0.878
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.3304,
+      "val_loss": 0.4004,
+      "train_acc": 0.909,
+      "val_acc": 0.876
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.3088,
+      "val_loss": 0.3788,
+      "train_acc": 0.914,
+      "val_acc": 0.883
+    }
+  ],
+  "feature_importances": {
+    "TextToken_57": 0.0598,
+    "TextToken_27": 0.042,
+    "TextToken_86": 0.0371,
+    "TextToken_34": 0.0343,
+    "TextToken_53": 0.0324,
+    "TextToken_15": 0.0323,
+    "TextToken_87": 0.0318,
+    "TextToken_47": 0.0296
+  },
+  "tag_distribution": {
+    "SECTOR_CONTAGION": 9,
+    "ORDER_INFLOW_SURGE": 5,
+    "MARGIN_COMPRESSION": 4,
+    "GUIDANCE_CUT": 1,
+    "FII_ACCUMULATION": 1,
+    "TARIFF_HIKE_BENEFIT": 1
+  }
+}

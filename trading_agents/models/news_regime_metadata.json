@@ -1,0 +1,234 @@
+{
+  "trained_at": "2026-10-30T10:50:00.591560",
+  "sample_count": 1346,
+  "category_breakdown": {
+    "BROKERAGE_UPGRADE_TARGET_HIKE": {
+      "sample_count": 165,
+      "win_rate_pct": 48.5,
+      "avg_peak_return_pct": 0.53,
+      "avg_realized_pnl_pct": -0.06,
+      "bull_trap_risk_pct": 11.5,
+      "recommended_target_pct": 0.85
+    },
+    "EARNINGS_BEAT_PAT_SURGE": {
+      "sample_count": 50,
+      "win_rate_pct": 14.0,
+      "avg_peak_return_pct": 0.41,
+      "avg_realized_pnl_pct": -0.41,
+      "bull_trap_risk_pct": 32.0,
+      "recommended_target_pct": 0.85
+    },
+    "EARNINGS_MISS_DROP": {
+      "sample_count": 4,
+      "win_rate_pct": 0.0,
+      "avg_peak_return_pct": 0.23,
+      "avg_realized_pnl_pct": -0.64,
+      "bull_trap_risk_pct": 25.0,
+      "recommended_target_pct": 0.85
+    },
+    "GENERAL_MARKET_RADAR": {
+      "sample_count": 1088,
+      "win_rate_pct": 29.3,
+      "avg_peak_return_pct": 0.49,
+      "avg_realized_pnl_pct": -0.08,
+      "bull_trap_risk_pct": 13.2,
+      "recommended_target_pct": 0.85
+    },
+    "MANAGEMENT_DIVIDEND_SPLIT_BUYBACK": {
+      "sample_count": 7,
+      "win_rate_pct": 57.1,
+      "avg_peak_return_pct": 1.42,
+      "avg_realized_pnl_pct": 1.02,
+      "bull_trap_risk_pct": 0.0,
+      "recommended_target_pct": 1.21
+    },
+    "ORDER_WIN_CONTRACT_EXPANSION": {
+      "sample_count": 12,
+      "win_rate_pct": 25.0,
+      "avg_peak_return_pct": 0.29,
+      "avg_realized_pnl_pct": -0.69,
+      "bull_trap_risk_pct": 50.0,
+      "recommended_target_pct": 0.85
+    },
+    "REGULATORY_LEGAL_RISK_TRAP": {
+      "sample_count": 2,
+      "win_rate_pct": 0.0,
+      "avg_peak_return_pct": 0.35,
+      "avg_realized_pnl_pct": -0.87,
+      "bull_trap_risk_pct": 100.0,
+      "recommended_target_pct": 0.85
+    },
+    "SECTOR_THEMATIC_DUTY_POLICY": {
+      "sample_count": 18,
+      "win_rate_pct": 0.0,
+      "avg_peak_return_pct": 0.34,
+      "avg_realized_pnl_pct": -1.03,
+      "bull_trap_risk_pct": 27.8,
+      "recommended_target_pct": 0.85
+    }
+  },
+  "source_breakdown": {
+    "Economic Times Stocks & Markets": {
+      "sample_count": 239,
+      "win_rate_pct": 57.3,
+      "avg_peak_pct": 0.74,
+      "trap_risk_pct": 0.0
+    },
+    "Google News NSE Stocks & Earnings": {
+      "sample_count": 120,
+      "win_rate_pct": 20.0,
+      "avg_peak_pct": 0.38,
+      "trap_risk_pct": 10.0
+    },
+    "ICICI Direct Opening Bell": {
+      "sample_count": 8,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.33,
+      "trap_risk_pct": 50.0
+    },
+    "LiveMint Stock Markets": {
+      "sample_count": 27,
+      "win_rate_pct": 81.5,
+      "avg_peak_pct": 1.67,
+      "trap_risk_pct": 0.0
+    },
+    "MoneyControl Business & Stocks": {
+      "sample_count": 19,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.31,
+      "trap_risk_pct": 84.2
+    },
+    "NDTV Profit Stocks in the News": {
+      "sample_count": 8,
+      "win_rate_pct": 37.5,
+      "avg_peak_pct": 1.94,
+      "trap_risk_pct": 50.0
+    },
+    "Unknown": {
+      "sample_count": 863,
+      "win_rate_pct": 26.3,
+      "avg_peak_pct": 0.42,
+      "trap_risk_pct": 16.7
+    },
+    "Yahoo Finance (BHARTIARTL.NS)": {
+      "sample_count": 12,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.1,
+      "trap_risk_pct": 0.0
+    },
+    "Yahoo Finance (LT.NS)": {
+      "sample_count": 12,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.34,
+      "trap_risk_pct": 0.0
+    },
+    "Yahoo Finance (SBIN.NS)": {
+      "sample_count": 4,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.1,
+      "trap_risk_pct": 0.0
+    },
+    "Yahoo Finance (TCS.NS)": {
+      "sample_count": 12,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.13,
+      "trap_risk_pct": 0.0
+    },
+    "Yahoo Finance (TMCV.NS)": {
+      "sample_count": 14,
+      "win_rate_pct": 0.0,
+      "avg_peak_pct": 0.35,
+      "trap_risk_pct": 92.9
+    }
+  },
+  "top_performing_catalysts": [
+    [
+      "MANAGEMENT_DIVIDEND_SPLIT_BUYBACK",
+      {
+        "sample_count": 7,
+        "win_rate_pct": 57.1,
+        "avg_peak_return_pct": 1.42,
+        "avg_realized_pnl_pct": 1.02,
+        "bull_trap_risk_pct": 0.0,
+        "recommended_target_pct": 1.21
+      }
+    ],
+    [
+      "BROKERAGE_UPGRADE_TARGET_HIKE",
+      {
+        "sample_count": 165,
+        "win_rate_pct": 48.5,
+        "avg_peak_return_pct": 0.53,
+        "avg_realized_pnl_pct": -0.06,
+        "bull_trap_risk_pct": 11.5,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "GENERAL_MARKET_RADAR",
+      {
+        "sample_count": 1088,
+        "win_rate_pct": 29.3,
+        "avg_peak_return_pct": 0.49,
+        "avg_realized_pnl_pct": -0.08,
+        "bull_trap_risk_pct": 13.2,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "ORDER_WIN_CONTRACT_EXPANSION",
+      {
+        "sample_count": 12,
+        "win_rate_pct": 25.0,
+        "avg_peak_return_pct": 0.29,
+        "avg_realized_pnl_pct": -0.69,
+        "bull_trap_risk_pct": 50.0,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "EARNINGS_BEAT_PAT_SURGE",
+      {
+        "sample_count": 50,
+        "win_rate_pct": 14.0,
+        "avg_peak_return_pct": 0.41,
+        "avg_realized_pnl_pct": -0.41,
+        "bull_trap_risk_pct": 32.0,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "EARNINGS_MISS_DROP",
+      {
+        "sample_count": 4,
+        "win_rate_pct": 0.0,
+        "avg_peak_return_pct": 0.23,
+        "avg_realized_pnl_pct": -0.64,
+        "bull_trap_risk_pct": 25.0,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "REGULATORY_LEGAL_RISK_TRAP",
+      {
+        "sample_count": 2,
+        "win_rate_pct": 0.0,
+        "avg_peak_return_pct": 0.35,
+        "avg_realized_pnl_pct": -0.87,
+        "bull_trap_risk_pct": 100.0,
+        "recommended_target_pct": 0.85
+      }
+    ],
+    [
+      "SECTOR_THEMATIC_DUTY_POLICY",
+      {
+        "sample_count": 18,
+        "win_rate_pct": 0.0,
+        "avg_peak_return_pct": 0.34,
+        "avg_realized_pnl_pct": -1.03,
+        "bull_trap_risk_pct": 27.8,
+        "recommended_target_pct": 0.85
+      }
+    ]
+  ]
+}

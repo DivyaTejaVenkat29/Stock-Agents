@@ -1,0 +1,20 @@
+{
+  "trained_at": "2026-10-28T16:55:33.296906",
+  "sample_count": 317,
+  "train_samples": 253,
+  "test_samples": 64,
+  "classes": [
+    "AVOID",
+    "BUY",
+    "SHORT"
+  ],
+  "accuracy_pct": 53.12,
+  "f1_macro": 0.502,
+  "f1_weighted": 0.519,
+  "precision_pct": 52.52,
+  "recall_pct": 53.12,
+  "training_duration_ms": 1238,
+  "top_bullish_cues": [],
+  "top_trap_cues": [],
+  "hardware": "CPU (Intel Core i5 Optimized)"
+}
