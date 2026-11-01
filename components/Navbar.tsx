@@ -27,8 +27,8 @@ import { searchStockDirectory, type StockDirectoryItem } from "@/lib/stockDirect
 import type { Scenario, ScenarioMode } from "@/lib/types";
 
 const SECTORS: Record<string, { label: string; tickers: string[] }> = {
-  all: { label: "All sectors", tickers: ["AAPL", "NVDA", "MSFT", "RELIANCE.NS", "INFY.NS", "TCS.NS"] },
-  tech: { label: "Technology", tickers: ["AAPL", "MSFT", "NVDA", "GOOGL", "INFY.NS", "TCS.NS"] },
+  all: { label: "All sectors", tickers: ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "NVDA", "AAPL"] },
+  tech: { label: "Technology", tickers: ["TCS.NS", "INFY.NS", "WIPRO.NS", "AAPL", "MSFT", "NVDA"] },
   finance: { label: "Financials", tickers: ["JPM", "GS", "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS"] },
   energy: { label: "Energy", tickers: ["XOM", "CVX", "RELIANCE.NS", "ONGC.NS", "NTPC.NS"] },
   healthcare: { label: "Healthcare", tickers: ["JNJ", "PFE", "SUNPHARMA.NS", "CIPLA.NS", "DRREDDY.NS"] },
@@ -79,7 +79,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({
-  symbol = "AAPL",
+  symbol = "RELIANCE.NS",
   scenario = "auto",
   effectiveScenario = "base",
   loading = false,
@@ -249,8 +249,8 @@ export default function Navbar({
                 key={href}
                 href={href}
                 className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 transition-all ${isActive
-                    ? "bg-background text-foreground font-semibold shadow-xs border border-border/80"
-                    : "text-muted-foreground hover:text-foreground hover:bg-surface-3/50"
+                  ? "bg-background text-foreground font-semibold shadow-xs border border-border/80"
+                  : "text-muted-foreground hover:text-foreground hover:bg-surface-3/50"
                   }`}
               >
                 <Icon className={`h-3.5 w-3.5 ${isActive ? "text-rev" : "text-muted-foreground"}`} />
@@ -319,8 +319,8 @@ export default function Navbar({
                         onClick={() => handleSelectStock(item)}
                         onMouseEnter={() => setSelectedIndex(idx)}
                         className={`w-full flex items-center justify-between p-2 rounded-md text-left transition-colors ${isSelected
-                            ? "bg-rev/15 text-foreground"
-                            : "hover:bg-surface-2/60 text-secondary"
+                          ? "bg-rev/15 text-foreground"
+                          : "hover:bg-surface-2/60 text-secondary"
                           }`}
                       >
                         <div className="min-w-0 pr-2">
@@ -390,8 +390,8 @@ export default function Navbar({
               key={href}
               href={href}
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs transition-all shrink-0 ${isActive
-                  ? "bg-surface-2 text-foreground font-semibold border border-border shadow-xs"
-                  : "text-muted-foreground hover:text-foreground hover:bg-surface-2/40"
+                ? "bg-surface-2 text-foreground font-semibold border border-border shadow-xs"
+                : "text-muted-foreground hover:text-foreground hover:bg-surface-2/40"
                 }`}
             >
               <Icon className={`h-3.5 w-3.5 ${isActive ? "text-rev" : ""}`} />
@@ -417,8 +417,8 @@ export default function Navbar({
                     onClick={() => onSearch(t)}
                     disabled={loading}
                     className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors ${t === symbol
-                        ? "border-rev bg-rev/10 text-rev font-bold"
-                        : "border-border bg-muted/40 text-muted-foreground hover:border-rev/60 hover:text-foreground"
+                      ? "border-rev bg-rev/10 text-rev font-bold"
+                      : "border-border bg-muted/40 text-muted-foreground hover:border-rev/60 hover:text-foreground"
                       }`}
                   >
                     {t}
@@ -438,8 +438,8 @@ export default function Navbar({
                 onClick={() => onSearch(t)}
                 disabled={loading}
                 className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors ${t === symbol
-                    ? "border-rev text-rev font-bold"
-                    : "border-border text-muted-foreground hover:border-rev/60 hover:text-foreground"
+                  ? "border-rev text-rev font-bold"
+                  : "border-border text-muted-foreground hover:border-rev/60 hover:text-foreground"
                   }`}
               >
                 {t}

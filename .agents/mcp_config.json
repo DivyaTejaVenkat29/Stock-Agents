@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "stock-accuracy-server": {
+      "command": "d:\\Stock-forecast\\backend\\.venv\\Scripts\\python.exe",
+      "args": [
+        "d:\\Stock-forecast\\backend\\mcp_server.py"
+      ],
+      "env": {
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONPATH": "d:\\Stock-forecast\\backend;d:\\Stock-forecast"
+      }
+    }
+  }
+}

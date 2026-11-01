@@ -30,7 +30,7 @@ import { applySimulator } from "@/lib/simulate";
 import { recommendScenario } from "@/lib/recommend";
 import type { NewsBundle, NewsRegimeAnalysisResponse, PeerBenchmarkBundle, Scenario, ScenarioMode, SimulatorState, StockBundle } from "@/lib/types";
 
-const DEFAULT_SYMBOL = "AAPL";
+const DEFAULT_SYMBOL = "RELIANCE.NS";
 
 function TerminalContent() {
   const searchParams = useSearchParams();
@@ -151,9 +151,8 @@ function TerminalContent() {
                 </span>
                 {stats.changePercent != null && (
                   <span
-                    className={`font-mono text-sm font-medium ${
-                      stats.changePercent >= 0 ? "text-up" : "text-down"
-                    }`}
+                    className={`font-mono text-sm font-medium ${stats.changePercent >= 0 ? "text-up" : "text-down"
+                      }`}
                   >
                     {formatPercent(stats.changePercent)}
                   </span>
@@ -210,13 +209,12 @@ function TerminalContent() {
               {recommendation.signals.map((s) => (
                 <span
                   key={s.label}
-                  className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] ${
-                    s.direction > 0
+                  className={`flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] ${s.direction > 0
                       ? "border-up/30 bg-up/10 text-up"
                       : s.direction < 0
                         ? "border-down/30 bg-down/10 text-down"
                         : "border-line bg-surface-2 text-secondary"
-                  }`}
+                    }`}
                 >
                   {s.direction > 0 ? (
                     <ArrowUp className="h-3 w-3" aria-hidden />
@@ -302,13 +300,12 @@ function TerminalContent() {
                       <td className="py-1.5 pr-4">{formatNumber(row.epsEstimate)}</td>
                       <td className="py-1.5 pr-4 text-foreground">{formatNumber(row.epsReported)}</td>
                       <td
-                        className={`py-1.5 ${
-                          row.surprisePercent == null
+                        className={`py-1.5 ${row.surprisePercent == null
                             ? ""
                             : row.surprisePercent >= 0
                               ? "text-up"
                               : "text-down"
-                        }`}
+                          }`}
                       >
                         {formatPercent(row.surprisePercent)}
                       </td>
