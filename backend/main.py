@@ -5,17 +5,6 @@ Run with:  python -m uvicorn main:app --reload --port 5000  (from backend/)
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-# Ensure both backend/ directory and project root are in sys.path
-BACKEND_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = BACKEND_DIR.parent
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
 import json
 import logging
 import re
@@ -34,6 +23,14 @@ from services.nifty100 import get_nifty100_targets
 from services.event_analyzer import analyze_stock_news_regimes
 from services.sector_heatmap import fetch_sector_heatmap_data
 
+import sys
+from pathlib import Path
+
+# Add project root to sys.path for trading_agents package
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
 app = FastAPI(title="Stock Quarterly Forecast & Autonomous Trading API", version="1.0.0")
 
 app.add_middleware(
@@ -42,6 +39,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/")
+def health_check():
+    """Root health check for deployment monitors."""
+    return {"status": "ok", "service": "Stock Forecast Backend", "timestamp": datetime.now().isoformat()}
+
+
+@app.get("/api/health")
+def api_health():
+    return {"status": "healthy"}
+
 
 
 @app.on_event("startup")

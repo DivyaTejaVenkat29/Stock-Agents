@@ -26,9 +26,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20.11.0
+      - key: BACKEND_URL
+        value: https://stock-forecast-backend.onrender.com
       - key: NEXT_PUBLIC_BACKEND_URL
-        fromService:
-          type: web
-          name: stock-forecast-backend
-          property: host
+        value: https://stock-forecast-backend.onrender.com
+
 
